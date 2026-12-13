@@ -1,0 +1,25 @@
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  base: "./",
+  optimizeDeps: {
+    exclude: ["@zama-fhe/sdk", "@fhevm/sdk"],
+  },
+  build: {
+    outDir: "dist",
+    sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/three")) {
+            return "three";
+          }
+          if (id.includes("node_modules/ethers")) {
+            return "ethers";
+          }
+          return undefined;
+        },
+      },
+    },
+  },
+});

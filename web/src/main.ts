@@ -1,0 +1,282 @@
+import "./styles/main.css";
+import { SceneManager } from "./scene/SceneManager";
+import { AudioEngine } from "./audio/AudioEngine";
+import { LocalPreviewEngine } from "./demo/LocalPreviewEngine";
+import { SepoliaGameEngine } from "./chain/SepoliaGameEngine";
+import {
+  DEFAULT_CONTRACT_ADDRESS,
+  DEFAULT_SEPOLIA_RPC,
+} from "./chain/oraclesChaliceAbi";
+import { HudController } from "./ui/HudController";
+import type { ArtifactId } from "./scene/ArtifactsMesh";
+import type { EngineEffects, GameSnapshot } from "./types/game";
+
+const LS_CONTRACT = "odus_sepolia_contract_v1";
+const LS_RPC = "odus_sepolia_rpc_v1";
+
+const canvasRoot = document.getElementById("canvas-root");
+const hudRoot = document.getElementById("hud-root");
+if (!canvasRoot || !hudRoot) {
+  throw new Error("Root containers #canvas-root and #hud-root are required");
+}
+
+const audio = new AudioEngine();
+let scene: SceneManager;
+let hud: HudController;
+let activeMode: "LOCAL" | "SEPOLIA" = "LOCAL";
+
+const effects: EngineEffects = {
+  onStateChange: (snapshot: GameSnapshot) => {
+    hud.sync(snapshot);
+    scene.oracle.setHp(snapshot.playerHp, snapshot.oracleHp);
+    scene.setBloodOathActive(snapshot.doubleDamageActive);
+    scene.syncInventory(snapshot.playerInventory, snapshot.phase === "PLAYER_TURN");
+
+    if (snapshot.phase === "ORACLE_TURN") {
+      scene.oracle.setMood("THINKING", 2.0);
+      scene.oracle.setHandReach(true);
+    } else if (snapshot.phase === "FINISHED") {
+      scene.oracle.setHandReach(false);
+      if (snapshot.winner === "PLAYER") {
+        scene.oracle.setMood("DEFEATED", 999);
+        scene.setCameraPreset("VICTORY_ASCENT");
+      } else {
+        scene.oracle.setMood("PLAYER_HIT", 999);
+        scene.setCameraPreset("DEFEAT_EXTINGUISH");
+      }
+    }
+  },
+  onChamberLoad: (venomCount, nectarCount) => {
+    audio.playCarouselSpin();
+    scene.setCameraPreset("TABLE_OVERVIEW");
+    scene.chalices.playChamberLoad(venomCount, nectarCount);
+  },
+  onAlignSlot: (cursor, lift) => {
+    scene.chalices.alignSlot(cursor, lift);
+    scene.oracle.setHandReach(false);
+    scene.setCameraPreset("TABLE_OVERVIEW");
+  },
+  onDecryptStart: (actor, targetSelf, isShatter) => {
+    scene.chalices.setDecrypting(true);
+    scene.setCameraPreset(
+      isShatter
+        ? "CHALICE_FOCUS"
+        : actor === "PLAYER" && !targetSelf
+          ? "FORCE_ORACLE_POV"
+          : "SUSPENSE_DECRYPT_ORBIT",
+    );
+    audio.startDecryptHeartbeat();
+  },
+  onRevealResult: (index, isVenom, isShatter, targetSelf, actor) => {
+    audio.stopDecryptHeartbeat();
+    audio.playShatter();
+    scene.chalices.revealChalice(index, isVenom, isShatter, targetSelf, actor === "ORACLE");
+    scene.oracle.setHandReach(false);
+
+    if (isVenom) {
+      audio.playVenomStrike();
+      scene.flashRevealLight("#00FFA3", 2.5);
+      scene.triggerShake(0.038);
+      if (!isShatter) {
+        const hitOracle = (actor === "PLAYER" && !targetSelf) || (actor === "ORACLE" && targetSelf);
+        scene.oracle.setMood(hitOracle ? "VENOM_HIT" : "PLAYER_HIT", 2.4);
+      }
+    } else {
+      audio.playNectarBlessing();
+      scene.flashRevealLight("#FFD166", 2.1);
+      if (!isShatter && actor === "PLAYER" && targetSelf) {
+        scene.setCameraPreset("DRINK_SELF_POV");
+      }
+    }
+  },
+  onPrivatePeek: (index, isVenom) => {
+    audio.playPeekScan();
+    scene.setCameraPreset("PEEK_XRAY_CLOSEUP");
+    scene.chalices.playPrivatePeek(index, isVenom);
+    window.setTimeout(() => {
+      const snap = getActiveSnapshot();
+      if (snap.phase === "PLAYER_TURN") {
+        scene.setCameraPreset("TABLE_OVERVIEW");
+      }
+    }, 3200);
+  },
+  onBloodOath: () => {
+    audio.playBloodOath();
+    scene.flashRevealLight("#C1121F", 2.4);
+    scene.triggerShake(0.02);
+  },
+  onAntidote: () => {
+    audio.playAntidote();
+    scene.flashRevealLight("#FFD166", 2.1);
+  },
+};
+
+const localEngine = new LocalPreviewEngine(effects);
+const sepoliaEngine = new SepoliaGameEngine(effects);
+
+function getActiveSnapshot(): GameSnapshot {
+  return activeMode === "SEPOLIA" ? sepoliaEngine.getSnapshot() : localEngine.getSnapshot();
+}
+
+function saveConfig(contractAddress: string, rpcUrl: string): void {
+  if (contractAddress.trim()) localStorage.setItem(LS_CONTRACT, contractAddress.trim());
+  if (rpcUrl.trim()) localStorage.setItem(LS_RPC, rpcUrl.trim());
+}
+
+async function refreshRelayerStatus(): Promise<void> {
+  const rpc = localStorage.getItem(LS_RPC) || DEFAULT_SEPOLIA_RPC;
+  try {
+    const bal = await sepoliaEngine.relayer.getBalanceEth(rpc);
+    hud.setRelayerStatus(sepoliaEngine.relayer.isEnabled(), Number(bal).toFixed(4));
+  } catch {
+    hud.setRelayerStatus(sepoliaEngine.relayer.isEnabled(), "—");
+  }
+}
+
+function initScene(): SceneManager {
+  return new SceneManager(canvasRoot!, {
+    onArtifactClick: (id: ArtifactId) => {
+      audio.unlock();
+      if (activeMode === "SEPOLIA") void sepoliaEngine.useArtifact(id);
+      else void localEngine.useArtifact(id);
+    },
+    onArtifactHover: (ev) => {
+      hud.updateArtifactHover(ev);
+      if (ev.id) audio.playHoverChime();
+    },
+    onContextLost: () => {
+      hud.showContextLost();
+    },
+  });
+}
+
+scene = initScene();
+
+const savedContract = localStorage.getItem(LS_CONTRACT) || DEFAULT_CONTRACT_ADDRESS;
+const savedRpc = localStorage.getItem(LS_RPC) || DEFAULT_SEPOLIA_RPC;
+
+hud = new HudController(
+  hudRoot,
+  {
+    onStartLocalPreview: () => {
+      audio.unlock();
+      sepoliaEngine.stop();
+      activeMode = "LOCAL";
+      void localEngine.startMatch();
+    },
+    onStartSepoliaSolo: async (contractAddr, rpcUrl) => {
+      audio.unlock();
+      saveConfig(contractAddr, rpcUrl);
+      activeMode = "SEPOLIA";
+      try {
+        await sepoliaEngine.startSoloMatch(contractAddr, rpcUrl);
+        void refreshRelayerStatus();
+      } catch (err) {
+        hud.setTitleError((err as Error).message);
+      }
+    },
+    onCreateSepoliaPvp: async (contractAddr, rpcUrl) => {
+      audio.unlock();
+      saveConfig(contractAddr, rpcUrl);
+      activeMode = "SEPOLIA";
+      try {
+        await sepoliaEngine.createPvpMatch(contractAddr, rpcUrl);
+        void refreshRelayerStatus();
+      } catch (err) {
+        hud.setTitleError((err as Error).message);
+      }
+    },
+    onJoinSepoliaPvp: async (contractAddr, rpcUrl, matchId) => {
+      audio.unlock();
+      saveConfig(contractAddr, rpcUrl);
+      activeMode = "SEPOLIA";
+      try {
+        await sepoliaEngine.joinPvpMatch(contractAddr, rpcUrl, matchId);
+        void refreshRelayerStatus();
+      } catch (err) {
+        hud.setTitleError((err as Error).message);
+      }
+    },
+    onConfirmPendingReveal: () => {
+      audio.unlock();
+      void sepoliaEngine.confirmPendingReveal();
+    },
+    onClaimTimeoutWin: () => {
+      audio.unlock();
+      void sepoliaEngine.claimTimeoutWin();
+    },
+    onDrinkSelf: () => {
+      audio.unlock();
+      if (activeMode === "SEPOLIA") void sepoliaEngine.commitDrink(true);
+      else void localEngine.commitDrink(true);
+    },
+    onOfferOracle: () => {
+      audio.unlock();
+      if (activeMode === "SEPOLIA") void sepoliaEngine.commitDrink(false);
+      else void localEngine.commitDrink(false);
+    },
+    onArtifactClick: (id) => {
+      audio.unlock();
+      if (activeMode === "SEPOLIA") void sepoliaEngine.useArtifact(id);
+      else void localEngine.useArtifact(id);
+    },
+    onToggleMute: () => {
+      audio.unlock();
+      const muted = audio.toggleMute();
+      hud.setMuted(muted);
+    },
+    onRestoreContext: () => {
+      scene.dispose();
+      scene = initScene();
+      hud.sync(getActiveSnapshot());
+    },
+    onToggleRelayer: (enabled) => {
+      sepoliaEngine.relayer.setEnabled(enabled);
+      void refreshRelayerStatus();
+    },
+    onFundRelayer: async () => {
+      const w = sepoliaEngine.getWallet();
+      if (!w) {
+        hud.setTitleError("Connect Sepolia wallet first before funding Session Fate Relayer.");
+        return;
+      }
+      try {
+        await sepoliaEngine.relayer.fundFromUser(w.signer, "0.005");
+        await refreshRelayerStatus();
+      } catch (err) {
+        hud.setTitleError((err as Error).message);
+      }
+    },
+    onSweepRelayer: async () => {
+      const w = sepoliaEngine.getWallet();
+      if (!w) return;
+      try {
+        await sepoliaEngine.relayer.sweepBackToUser(
+          w.address,
+          sepoliaEngine.getRpcUrl() || savedRpc,
+        );
+        await refreshRelayerStatus();
+      } catch (err) {
+        hud.setTitleError((err as Error).message);
+      }
+    },
+    onRefreshRelayer: () => {
+      void refreshRelayerStatus();
+    },
+    onReturnToTitle: () => {
+      sepoliaEngine.stop();
+      scene.setCameraPreset("TITLE_SANCTUARY");
+      const snap = getActiveSnapshot();
+      hud.sync({ ...snap, phase: "TITLE" });
+    },
+  },
+  audio.isMuted(),
+  {
+    contractAddress: savedContract,
+    rpcUrl: savedRpc,
+    relayerAddress: sepoliaEngine.relayer.getAddress(),
+    relayerEnabled: sepoliaEngine.relayer.isEnabled(),
+  },
+);
+
+hud.sync(localEngine.getSnapshot());

@@ -1,0 +1,72 @@
+import { ethers } from "ethers";
+import { createConfig, type EIP1193Provider } from "@zama-fhe/sdk/ethers";
+import { ZamaSDK } from "@zama-fhe/sdk";
+import { web } from "@zama-fhe/sdk/web";
+import { sepolia, type FheChain } from "@zama-fhe/sdk/chains";
+
+export interface PublicDecryptBoolResult {
+  clearIsVenom: boolean;
+  decryptionProof: `0x${string}`;
+  abiEncodedClearValues: `0x${string}`;
+}
+
+export class ZamaClient {
+  private readonly sdk: ZamaSDK;
+
+  constructor(ethereumProvider: unknown, rpcUrl: string) {
+    const customSepolia = {
+      ...sepolia,
+      network: rpcUrl,
+    } as const satisfies FheChain;
+
+    const config = createConfig({
+      chains: [customSepolia],
+      ethereum: ethereumProvider as EIP1193Provider,
+      relayers: {
+        [customSepolia.id]: web({ offloadEncrypt: false }),
+      },
+    });
+
+    this.sdk = new ZamaSDK(config);
+  }
+
+  public async publicDecryptBool(handle: `0x${string}`): Promise<PublicDecryptBoolResult> {
+    const result = await this.sdk.decryption.decryptPublicValues([handle]);
+
+    let clearIsVenom: boolean;
+    if (result.abiEncodedClearValues && result.abiEncodedClearValues !== "0x") {
+      const decoded = ethers.AbiCoder.defaultAbiCoder().decode(
+        ["bool"],
+        result.abiEncodedClearValues,
+      );
+      clearIsVenom = Boolean(decoded[0]);
+    } else {
+      clearIsVenom = Boolean(result.clearValues[handle]);
+    }
+
+    return {
+      clearIsVenom,
+      decryptionProof: result.decryptionProof as `0x${string}`,
+      abiEncodedClearValues: result.abiEncodedClearValues as `0x${string}`,
+    };
+  }
+
+  public async privatePeekBool(
+    handle: `0x${string}`,
+    contractAddress: `0x${string}`,
+  ): Promise<boolean> {
+    const hasPermit = await this.sdk.permits.hasPermit([contractAddress]);
+    if (!hasPermit) {
+      await this.sdk.permits.grantPermit([contractAddress]);
+    }
+
+    const values = await this.sdk.decryption.decryptValues([
+      {
+        encryptedValue: handle,
+        contractAddress,
+      },
+    ]);
+
+    return Boolean(values[handle]);
+  }
+}
