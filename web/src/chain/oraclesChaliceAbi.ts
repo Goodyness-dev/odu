@@ -1,6 +1,10 @@
 ﻿export const SEPOLIA_CHAIN_ID = 11155111;
 export const SEPOLIA_CHAIN_HEX = "0xaa36a7";
-export const DEFAULT_CONTRACT_ADDRESS = import.meta.env.VITE_CONTRACT_ADDRESS || "";
+/** OraclesChalice v2 (verified on Sepolia). */
+export const ODU_V2_CONTRACT_ADDRESS = "0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5";
+/** Superseded v1 deployment — auto-migrated away from if found in localStorage. */
+export const ODU_V1_CONTRACT_ADDRESS = "0x8c46e29D3bFbb876878D3CD9605E3D68be81c7c3";
+export const DEFAULT_CONTRACT_ADDRESS = import.meta.env.VITE_CONTRACT_ADDRESS || ODU_V2_CONTRACT_ADDRESS;
 export const DEFAULT_SEPOLIA_RPC =
   import.meta.env.VITE_SEPOLIA_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com";
 

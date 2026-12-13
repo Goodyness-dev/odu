@@ -8,8 +8,14 @@
 ---
 
 ## Live Deployment (Sepolia)
-* **Sepolia Contract (`OraclesChalice.sol`):** [`0x8c46e29D3bFbb876878D3CD9605E3D68be81c7c3`](https://sepolia.etherscan.io/address/0x8c46e29D3bFbb876878D3CD9605E3D68be81c7c3)
-* **Live Hosted Frontend:** [https://web-phi-wine-29.vercel.app](https://web-phi-wine-29.vercel.app)
+| | |
+| :--- | :--- |
+| **Live App** | [https://web-phi-wine-29.vercel.app](https://web-phi-wine-29.vercel.app) |
+| **Verified Contract (v2)** | [`0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5`](https://sepolia.etherscan.io/address/0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5#code) |
+| **3-Minute Demo Video** | *Coming soon* |
+| **X Thread** | *Coming soon* |
+
+> v1 (`0x8c46e29D3bFbb876878D3CD9605E3D68be81c7c3`) is superseded. v2 keeps the identical ABI and fixes the Solo Oracle inventory bug + caches encrypted equality checks in the shuffle (see [Changelog](#v2-changelog)).
 
 ---
 
@@ -18,12 +24,51 @@
 
 ---
 
-## Why This Game Is Impossible Without FHE
+## Why Ethereum Alone Cannot Host This Game
 
-Public blockchains expose all contract storage and mempool activity. Traditional `keccak256` commit-reveal fails here for two fundamental reasons:
+On a transparent chain, hidden-cup games break in two fatal ways:
+1. **Pre-signing simulation:** a player can read contract storage or run `drink()` through a local `eth_call` to see whether the active cup is Venom *before* signing. Commit-reveal does not help in Solo mode, because the contract itself would have to hold the secret.
+2. **Private peeks are impossible:** revealing a commitment exposes it to everyone. There is no way to let *one* player see a cup while the rival stays blind, which kills bluffing.
+
+Zama FHEVM fixes both:
+
 1. **Trustless Solo Mode (`FHE.randEuint8`):** In Solo mode against The Oracle, the smart contract performs a **branchless 5-step Fisher-Yates shuffle** over `ebool[6]` directly in encrypted memory. Everyone knows the round's ratio (e.g., *2 Venom, 4 Nectar*), but **nobody—not the player, not the deployer, and not an RPC/MEV observer—knows which chalice holds Venom.**
 2. **Asymmetric Private Peeking (`FHE.allow`):** Invoking the **Oracle's Eye** artifact calls `FHE.allow(chalices[cursor], msg.sender)` without calling `makePubliclyDecryptable`. Only the acting player can decrypt that `ebool` handle via an EIP-712 permit—leaving the rival completely blind so true bluffing remains intact.
 3. **Verifiable Public Unsealing (`FHE.makePubliclyDecryptable` + `FHE.checkSignatures`):** When a chalice is drunk or shattered, only that single `ebool` handle is decrypted off-chain via Zama's Threshold KMS and verified on-chain with `FHE.checkSignatures`.
+
+---
+
+## FHE Architecture Breakdown
+
+### Encrypted shuffle (`_reloadChamber`)
+* Seeds `ebool[6]` with exactly `venomCount` encrypted `true` values (2 / 3 / 4 by reload), so the Venom count is **always exact**.
+* Runs 5 Fisher-Yates steps (`i = 5..1`). Each step draws an encrypted index `j`:
+  * `FHE.randEuint8(4)` for `i = 3` and `FHE.randEuint8(2)` for `i = 1` (power-of-two bounds, no bias),
+  * `FHE.rem(FHE.randEuint8(), i + 1)` for `i = 5, 4, 2`.
+* Swaps obliviously: `FHE.eq(j, k)` is computed **once** per `k` and cached (v2), then reused by both `FHE.select` loops.
+* Per reload: **5** `randEuint8`, **3** `rem`, **20** `eq` (down from 30 in v1), **30** `select`.
+* **Known, documented bias:** `FHE.rem` over a uniform `uint8` has a slight modulo bias (e.g. `256 % 6 = 4`, so indices 0–3 come up ~16.8% vs ~16.4% for 4–5 at `i = 5`). It is negligible for gameplay, and we call it out here on purpose.
+
+### Private ACL peek (`useOraclesEye`)
+* `FHE.allow(chalices[cursor], msg.sender)` gives decryption rights to the caller only. The cup is **never** made publicly decryptable.
+* The `_peeked[matchId][reload][cursor][player]` guard blocks repeat peeks.
+* The frontend decrypts through `@zama-fhe/sdk` `decryptValues` with an EIP-712 permit.
+
+### Permissionless 3-step KMS settlement
+1. `drink()` / `useShatter()` → `FHE.makePubliclyDecryptable(activeCup)` → phase `AWAITING_REVEAL`.
+2. Off-chain `decryptPublicValues([handle])` returns the cleartext plus a threshold KMS proof. The frontend retries automatically with **2s / 4s / 6s backoff**.
+3. Anyone can call `resolveReveal(matchId, clearIsVenom, proof)`. It runs `FHE.checkSignatures`, then applies damage, turn order and reloads. The `AWAITING_REVEAL` phase guard stops proof replay.
+
+### Strictly blind Solo Oracle
+* `_executeOracleTurn` only reads **public** state (`remainingVenom`, `CHAMBER_SIZE - cursor`, its HP and items). It never touches ciphertext.
+* It runs inside the same `resolveReveal` transaction, so the player never signs a "bot turn".
+* v2: the bot is only dealt items it can actually spend (Blood Oath, Antidote).
+
+### Soft-lock protection (frontend)
+* If KMS stays unreachable after every retry, the HUD shows **Retry KMS Proof & Resolve**. The match waits safely on-chain in `AWAITING_REVEAL`.
+* **Resume Match #N** re-attaches after a refresh and re-runs any pending KMS settlement.
+* 1v1 duels can be shared as `/?match=ID` links. Opening one prefills **Accept Duel**, and a wallet that is already seated resumes instead of re-joining.
+* Low SepoliaETH balances trigger a friendly faucet link instead of a raw gas error.
 
 ---
 
@@ -31,7 +76,7 @@ Public blockchains expose all contract storage and mempool activity. Traditional
 
 ### Game Modes
 * **Solo vs. Masked Oracle (1 Wallet):** Immediately playable solo. The on-chain Oracle Bot makes decisions strictly from public remaining odds (`remainingVenom / chalicesLeft`)—never reading encrypted state.
-* **1v1 PvP:** Create a match, share the numeric Match ID with a second wallet, and duel turn-by-turn (includes a 5-minute inactivity timeout claim).
+* **1v1 PvP:** Create a match, click **Copy Duel Link** (`/?match=ID`) and send it to a second wallet, then duel turn by turn. A 5-minute inactivity timeout claim keeps the match from stalling.
 
 ### Core Loop & Escalation
 * Both sides start with **3 Life Candles (Clay *Fitila* Lamps)**.
@@ -47,7 +92,7 @@ Public blockchains expose all contract storage and mempool activity. Traditional
 | :--- | :--- | :--- |
 | **Oracle's Eye** | `FHE.allow(chalice, msg.sender)` + EIP-712 user decrypt | Privately X-rays the active chalice for your eyes only |
 | **Obsidian Dagger** | `FHE.makePubliclyDecryptable` (`PendingAction.SHATTER`) | Publicly shatters & skips the active chalice without damage |
-| **Blood Oath Seal** | Public round modifier | Doubles the next Venom reveal damage to **2 Life Candles** |
+| **Blood Oath Seal** | Public round modifier | If the next drink is Venom it deals **2 Life Candles**. It is consumed on the next drink even if that cup is Nectar. |
 | **Golden Antidote** | Public HP heal (`MAX_HP = 3`) | Relights **+1 extinguished *Fitila* lamp** |
 
 ---
@@ -114,5 +159,14 @@ Open `http://127.0.0.1:5173/`. You can play live on **Sepolia** or launch **Offl
 
 ## Security & Cryptography Notes
 * Uses `@fhevm/solidity` (`ZamaEthereumConfig`) and **`@zama-fhe/sdk`** (replacing deprecated `@zama-fhe/relayer-sdk`).
-* `resolveReveal` enforces strict `AWAITING_REVEAL` phase checks to prevent KMS proof replay.
-* On-chain shuffle uses `FHE.randEuint8` with branchless `FHE.select` swaps, keeping HCU usage well below 1% of Sepolia's `20,000,000` global / `5,000,000` sequential limits.
+* `resolveReveal` enforces strict `AWAITING_REVEAL` phase checks to prevent KMS proof replay. Tampered cleartexts are rejected by `FHE.checkSignatures` (covered by tests).
+* The shuffle uses `FHE.randEuint8` with branchless `FHE.select` swaps and executes successfully within Sepolia's per-transaction HCU limits.
+* **Known limitation (by design):** artifact drops use a public `keccak256(prevrandao, …)` seed. Items are public the moment they are dealt, so they don't need encryption, but they can be predicted within a block. Only chalice contents are confidential.
+
+---
+
+## v2 Changelog
+* **Fix:** the Solo Oracle Bot is now only dealt Blood Oath / Antidote. In v1 its 4-slot bag could fill up with Oracle's Eyes and Daggers it never spends, which silently blocked useful drops later in the match.
+* **Optimization:** each step of `_reloadChamber` caches `FHE.eq(j, k)` once and reuses it in both swap loops, cutting 10 encrypted comparisons per reload (30 → 20).
+* **Tests:** 8 Hardhat FHEVM mock tests, including a new one that checks the Solo bot inventory across reloads.
+* **Frontend:** KMS auto-retry (2s/4s/6s), Retry KMS Proof recovery, Resume Match, `/?match=ID` duel links, low-balance faucet guard, and Blood Oath copy that matches the contract.

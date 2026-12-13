@@ -45,6 +45,7 @@ export class LocalPreviewEngine {
     whisperTone: "default",
     winner: null,
     pendingManualResolve: false,
+    kmsRecoveryNeeded: false,
     waitingForOpponent: false,
     canClaimTimeout: false,
     rivalLabel: "Masked Oracle",
@@ -177,7 +178,7 @@ export class LocalPreviewEngine {
       inv.bloodOath -= 1;
       this.state.doubleDamageActive = true;
       this.state.whisperTone = "oath";
-      this.state.whisper = "Blood Oath sworn — next Venom deals 2 damage!";
+      this.state.whisper = "Blood Oath sworn — if the next drink is Venom, it deals 2 damage!";
       this.pushLog("Player invoked Blood Oath (2x Venom damage active).");
       this.effects.onBloodOath("PLAYER");
       this.emit();

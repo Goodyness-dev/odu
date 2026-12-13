@@ -28,6 +28,49 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => window.setTimeout(r, ms));
 }
 
+/** Minimum SepoliaETH needed to comfortably play a few FHEVM turns. */
+const MIN_PLAY_BALANCE_WEI = ethers.parseEther("0.003");
+
+export const SEPOLIA_FAUCET_URL = "https://cloud.google.com/application/web3/faucet/ethereum/sepolia";
+
+export class LowBalanceError extends Error {
+  public readonly address: string;
+  constructor(address: string, balanceEth: string) {
+    super(
+      `Your wallet ${shortAddr(address)} has only ${balanceEth} SepoliaETH. Grab free test ETH from a Sepolia faucet, then try again.`,
+    );
+    this.name = "LowBalanceError";
+    this.address = address;
+  }
+}
+
+const LS_LAST_MATCH = "odu_last_match_v2";
+
+export interface SavedMatchRef {
+  contract: string;
+  matchId: string;
+}
+
+export function loadSavedMatch(contractAddress: string): SavedMatchRef | null {
+  try {
+    const raw = localStorage.getItem(LS_LAST_MATCH);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedMatchRef;
+    if (!parsed?.matchId || parsed.contract?.toLowerCase() !== contractAddress.toLowerCase()) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveMatchRef(contract: string, matchId: bigint): void {
+  localStorage.setItem(LS_LAST_MATCH, JSON.stringify({ contract, matchId: matchId.toString() }));
+}
+
+export function clearSavedMatch(): void {
+  localStorage.removeItem(LS_LAST_MATCH);
+}
+
 interface PendingProofPayload {
   matchId: bigint;
   cursor: number;
@@ -76,6 +119,7 @@ export class SepoliaGameEngine {
     whisperTone: "default",
     winner: null,
     pendingManualResolve: false,
+    kmsRecoveryNeeded: false,
     waitingForOpponent: false,
     canClaimTimeout: false,
     rivalLabel: "Masked Oracle",
@@ -123,11 +167,69 @@ export class SepoliaGameEngine {
     return this.wallet.address;
   }
 
+  /** Throws a friendly LowBalanceError (with faucet link in the UI) instead of a raw gas error. */
+  private async assertPlayableBalance(): Promise<void> {
+    if (!this.wallet) return;
+    const bal = await this.wallet.provider.getBalance(this.wallet.address);
+    if (bal < MIN_PLAY_BALANCE_WEI) {
+      throw new LowBalanceError(this.wallet.address, Number(ethers.formatEther(bal)).toFixed(4));
+    }
+  }
+
+  /**
+   * Re-attaches to an existing match (after a refresh, or via a ?match= duel link).
+   * If the match is mid-reveal (AWAITING_REVEAL), immediately re-runs KMS settlement
+   * so a session can never be soft-locked.
+   */
+  public async resumeMatch(contractAddress: string, rpcUrl: string, rawMatchId: string): Promise<void> {
+    if (this.busy) return;
+    const parsedId = BigInt(rawMatchId.trim());
+    this.busy = true;
+    try {
+      await this.connect(contractAddress, rpcUrl);
+      const view = await this.contract!.getMatchPublicState(parsedId);
+      if (!this.isParticipant(view)) {
+        throw new Error(`Connected wallet is not a player in Match #${parsedId}.`);
+      }
+      this.matchId = parsedId;
+      this.state.matchId = parsedId.toString();
+      this.state.gameMode = view.mode === 0 ? "SOLO" : "PVP";
+      this.state.modeLabel = view.mode === 0 ? "SEPOLIA FHEVM • SOLO VS ORACLE" : "SEPOLIA FHEVM • 1V1 PVP";
+      this.state.phase = "LOADING";
+      this.pushLog(`Resumed Match #${parsedId}.`);
+      saveMatchRef(this.contract!.address, parsedId);
+
+      await this.syncFromChain(false);
+      if (view.mode === 1) this.startPolling();
+      if (view.phase === 2) {
+        await this.handlePendingReveal();
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Manual recovery when Zama KMS decryption failed after all automatic retries. */
+  public async retryKmsRecovery(): Promise<void> {
+    if (this.busy || !this.contract || this.matchId === null) return;
+    this.busy = true;
+    try {
+      this.state.kmsRecoveryNeeded = false;
+      this.pushLog("Manual KMS proof retry requested.");
+      await this.handlePendingReveal();
+    } catch (err) {
+      this.surfaceError(err);
+    } finally {
+      this.busy = false;
+    }
+  }
+
   public async startSoloMatch(contractAddress: string, rpcUrl: string): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     try {
       await this.connect(contractAddress, rpcUrl);
+      await this.assertPlayableBalance();
       this.state.phase = "LOADING";
       this.state.gameMode = "SOLO";
       this.state.modeLabel = "SEPOLIA FHEVM • SOLO VS ORACLE";
@@ -137,6 +239,7 @@ export class SepoliaGameEngine {
 
       const { matchId, txHash } = await this.contract!.createSoloMatch();
       this.matchId = matchId;
+      saveMatchRef(this.contract!.address, matchId);
       this.state.matchId = matchId.toString();
       this.state.lastTxHash = txHash;
       this.pushLog(`Solo Match #${matchId} created (tx ${txHash.slice(0, 10)}...).`);
@@ -152,6 +255,7 @@ export class SepoliaGameEngine {
     this.busy = true;
     try {
       await this.connect(contractAddress, rpcUrl);
+      await this.assertPlayableBalance();
       this.state.phase = "LOADING";
       this.state.gameMode = "PVP";
       this.state.modeLabel = "SEPOLIA FHEVM • 1V1 PVP";
@@ -160,6 +264,7 @@ export class SepoliaGameEngine {
 
       const { matchId, txHash } = await this.contract!.createPvpMatch();
       this.matchId = matchId;
+      saveMatchRef(this.contract!.address, matchId);
       this.state.matchId = matchId.toString();
       this.state.lastTxHash = txHash;
       this.pushLog(`PvP Match #${matchId} created. Share Match ID with rival!`);
@@ -178,9 +283,18 @@ export class SepoliaGameEngine {
   ): Promise<void> {
     if (this.busy) return;
     const parsedId = BigInt(rawMatchId.trim());
+    // If this wallet is already seated in the match, resume instead of re-joining.
+    {
+      await this.connect(contractAddress, rpcUrl);
+      const existing = await this.contract!.getMatchPublicState(parsedId);
+      if (this.isParticipant(existing)) {
+        await this.resumeMatch(contractAddress, rpcUrl, rawMatchId);
+        return;
+      }
+    }
     this.busy = true;
     try {
-      await this.connect(contractAddress, rpcUrl);
+      await this.assertPlayableBalance();
       this.state.phase = "LOADING";
       this.state.gameMode = "PVP";
       this.state.modeLabel = "SEPOLIA FHEVM • 1V1 PVP";
@@ -189,6 +303,7 @@ export class SepoliaGameEngine {
 
       const txHash = await this.contract!.joinPvpMatch(parsedId);
       this.matchId = parsedId;
+      saveMatchRef(this.contract!.address, parsedId);
       this.state.matchId = parsedId.toString();
       this.state.lastTxHash = txHash;
       this.pushLog(`Joined PvP Match #${parsedId} (tx ${txHash.slice(0, 10)}...).`);
@@ -222,6 +337,11 @@ export class SepoliaGameEngine {
         const isVenom = await this.zama.privatePeekBool(
           handle,
           this.contract.address as `0x${string}`,
+          (attempt, max, delayMs) => {
+            this.state.whisper = `Zama relayer busy — retrying private decrypt (${attempt}/${max - 1}) in ${delayMs / 1000}s...`;
+            this.pushLog(`userDecrypt retry ${attempt} (backoff ${delayMs}ms)`);
+            this.emit();
+          },
         );
 
         this.state.aclStatus = "PRIVATE PEEK (FHE.allow → Player)";
@@ -244,7 +364,7 @@ export class SepoliaGameEngine {
         this.state.lastTxHash = txHash;
         this.state.doubleDamageActive = true;
         this.state.whisperTone = "oath";
-        this.state.whisper = "Blood Oath sworn — next Venom deals 2 damage!";
+        this.state.whisper = "Blood Oath sworn — if the next drink is Venom, it deals 2 damage!";
         this.pushLog("Blood Oath activated on-chain.");
         await this.syncInventoryOnly();
         this.effects.onBloodOath("PLAYER");
@@ -363,6 +483,7 @@ export class SepoliaGameEngine {
     const isShatter = view.pendingAction === 2;
 
     this.state.phase = "DECRYPTING";
+    this.state.kmsRecoveryNeeded = false;
     this.state.activeHandle = handle;
     this.state.aclStatus = "PUBLICLY DECRYPTABLE (KMS)";
     this.state.whisperTone = "default";
@@ -373,8 +494,27 @@ export class SepoliaGameEngine {
     this.effects.onDecryptStart(actor, view.pendingTargetSelf, isShatter);
     this.emit();
 
-    // Wait for Zama KMS public decryption + cryptographic proof
-    const { clearIsVenom, decryptionProof } = await this.zama.publicDecryptBool(handle);
+    // Wait for Zama KMS public decryption + cryptographic proof (auto-retries 2s/4s/6s)
+    let clearIsVenom: boolean;
+    let decryptionProof: `0x${string}`;
+    try {
+      ({ clearIsVenom, decryptionProof } = await this.zama.publicDecryptBool(
+        handle,
+        (attempt, max, delayMs) => {
+          this.state.whisper = `Zama KMS still computing — retry ${attempt}/${max - 1} in ${delayMs / 1000}s...`;
+          this.pushLog(`publicDecrypt retry ${attempt} (backoff ${delayMs}ms)`);
+          this.emit();
+        },
+      ));
+    } catch (kmsErr) {
+      // Never soft-lock: surface a recovery button. The match stays safely in AWAITING_REVEAL on-chain.
+      this.state.kmsRecoveryNeeded = true;
+      this.state.whisperTone = "oath";
+      this.state.whisper = "Zama KMS is slow to respond. Your move is safe on-chain — click Retry KMS Proof.";
+      this.pushLog(`KMS decrypt failed after retries: ${(kmsErr as Error)?.message ?? "unknown"}`);
+      this.emit();
+      return;
+    }
 
     const payload: PendingProofPayload = {
       matchId: this.matchId,
@@ -413,7 +553,8 @@ export class SepoliaGameEngine {
     this.pendingProof = payload;
     this.state.pendingManualResolve = true;
     this.state.aclStatus = "KMS PROOF VERIFIED (checkSignatures ✓)";
-    this.state.whisperTone = clearIsVenom ? "venom" : "nectar";
+    // Keep tone neutral so the outcome isn't spoiled before the on-chain commit
+    this.state.whisperTone = "default";
     this.state.whisper = "Zama KMS decrypted the seal — click Commit Fate to finalize on Sepolia.";
     this.emit();
   }
@@ -595,7 +736,7 @@ export class SepoliaGameEngine {
         await this.syncFromChain(true);
         return;
       }
-      if (view.phase === 2 && !this.pendingProof) {
+      if (view.phase === 2 && !this.pendingProof && !this.state.kmsRecoveryNeeded) {
         this.busy = true;
         await this.handlePendingReveal();
         this.busy = false;
@@ -607,6 +748,12 @@ export class SepoliaGameEngine {
     } catch {
       // Transient RPC poll error ignored
     }
+  }
+
+  private isParticipant(view: OnChainMatchView): boolean {
+    const addr = this.wallet?.address.toLowerCase();
+    if (!addr) return false;
+    return view.player1.toLowerCase() === addr || view.player2.toLowerCase() === addr;
   }
 
   private isLocalPlayer1(view: OnChainMatchView): boolean {

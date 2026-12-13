@@ -7,6 +7,8 @@ export interface HudCallbacks {
   onStartSepoliaSolo: (contractAddress: string, rpcUrl: string) => void;
   onCreateSepoliaPvp: (contractAddress: string, rpcUrl: string) => void;
   onJoinSepoliaPvp: (contractAddress: string, rpcUrl: string, matchId: string) => void;
+  onResumeMatch: (contractAddress: string, rpcUrl: string, matchId: string) => void;
+  onRetryKms: () => void;
   onConfirmPendingReveal: () => void;
   onClaimTimeoutWin: () => void;
   onDrinkSelf: () => void;
@@ -26,6 +28,10 @@ export interface HudDefaults {
   rpcUrl: string;
   relayerAddress: string;
   relayerEnabled: boolean;
+  /** Match ID from a ?match= duel link (prefills Join). */
+  duelMatchId: string;
+  /** Last match this browser played on the current contract (enables Resume). */
+  resumeMatchId: string;
 }
 
 const ARTIFACT_META: Record<ArtifactId, { title: string; desc: string }> = {
@@ -39,7 +45,7 @@ const ARTIFACT_META: Record<ArtifactId, { title: string; desc: string }> = {
   },
   bloodOath: {
     title: "Blood Oath Seal",
-    desc: "Doubles the next Venom reveal damage to 2 Life Candles.",
+    desc: "Doubles damage if the next drink is Venom (consumed on the next drink, even if Nectar).",
   },
   antidote: {
     title: "Golden Antidote",
@@ -61,6 +67,7 @@ export class HudController {
   private drinkBtn!: HTMLButtonElement;
   private offerBtn!: HTMLButtonElement;
   private commitFateBtn!: HTMLButtonElement;
+  private retryKmsBtn!: HTMLButtonElement;
   private timeoutBtn!: HTMLButtonElement;
   private pvpLobbyBannerEl!: HTMLElement;
   private pvpLobbyIdEl!: HTMLElement;
@@ -180,13 +187,17 @@ export class HudController {
 
       <div class="action-bar hud-interactive hidden" id="action-bar">
         <div class="pvp-lobby-banner hidden" id="pvp-lobby-banner">
-          <span>Share Match ID: <strong id="pvp-lobby-id">—</strong></span>
-          <button class="icon-btn" id="btn-copy-match-id">Copy</button>
+          <span>Share Duel Link: <strong id="pvp-lobby-id">—</strong></span>
+          <button class="icon-btn" id="btn-copy-match-id">Copy Duel Link</button>
         </div>
 
         <div class="artifact-strip" id="artifact-strip"></div>
 
         <div class="action-buttons">
+          <button class="ritual-btn commit-fate-btn hidden" id="btn-retry-kms">
+            Retry KMS Proof &amp; Resolve
+            <small>Your move is safe on-chain</small>
+          </button>
           <button class="ritual-btn commit-fate-btn hidden" id="btn-commit-fate">
             Commit Fate On-Chain
             <small>Submit verified Zama KMS proof</small>
@@ -221,6 +232,11 @@ export class HudController {
           </p>
 
           <div class="card-actions">
+            <button class="ritual-btn primary ${defaults.resumeMatchId ? "" : "hidden"}" id="btn-resume-match">
+              Resume Match #${defaults.resumeMatchId}
+              <small>Reconnect &amp; finish any pending KMS reveal</small>
+            </button>
+
             <button class="ritual-btn primary" id="btn-sepolia-solo">
               Play Solo on Sepolia
               <small>1 Wallet • On-Chain Oracle Bot + @zama-fhe/sdk</small>
@@ -232,8 +248,8 @@ export class HudController {
                 <small>Host Sepolia match</small>
               </button>
               <div style="display:flex; gap:6px; flex:1.35;">
-                <input class="sanctum-input" id="input-pvp-id" placeholder="Match ID #" inputmode="numeric" />
-                <button class="ritual-btn" id="btn-sepolia-pvp-join" style="padding:10px 14px;">Join</button>
+                <input class="sanctum-input" id="input-pvp-id" placeholder="Match ID #" inputmode="numeric" value="${defaults.duelMatchId}" />
+                <button class="ritual-btn ${defaults.duelMatchId ? "primary" : ""}" id="btn-sepolia-pvp-join" style="padding:10px 14px;">${defaults.duelMatchId ? "Accept Duel" : "Join"}</button>
               </div>
             </div>
 
@@ -282,7 +298,7 @@ export class HudController {
             <li><strong>Table Artifacts (Click in 3D or below):</strong>
               <br/>• <em>Oracle's Eye:</em> Private <code>FHE.allow</code> X-ray peek for your eyes only.
               <br/>• <em>Obsidian Dagger:</em> Publicly shatters and skips the active chalice.
-              <br/>• <em>Blood Oath:</em> Doubles next Venom damage to 2 candles.
+              <br/>• <em>Blood Oath:</em> If the next drink is Venom it deals 2 candles (consumed on the next drink, even if Nectar).
               <br/>• <em>Golden Antidote:</em> Relights +1 Fitila lamp (max 3).
             </li>
           </ul>
@@ -314,6 +330,7 @@ export class HudController {
     this.drinkBtn = this.q("#btn-drink-self") as HTMLButtonElement;
     this.offerBtn = this.q("#btn-offer-oracle") as HTMLButtonElement;
     this.commitFateBtn = this.q("#btn-commit-fate") as HTMLButtonElement;
+    this.retryKmsBtn = this.q("#btn-retry-kms") as HTMLButtonElement;
     this.timeoutBtn = this.q("#btn-claim-timeout") as HTMLButtonElement;
     this.pvpLobbyBannerEl = this.q("#pvp-lobby-banner");
     this.pvpLobbyIdEl = this.q("#pvp-lobby-id");
@@ -375,9 +392,19 @@ export class HudController {
       );
     });
 
+    this.q("#btn-resume-match").addEventListener("click", () => {
+      this.setTitleError("");
+      this.callbacks.onResumeMatch(this.contractInputEl.value, this.rpcInputEl.value, defaults.resumeMatchId);
+    });
+    this.retryKmsBtn.addEventListener("click", () => this.callbacks.onRetryKms());
+
     this.q("#btn-copy-match-id").addEventListener("click", () => {
       if (this.currentMatchId) {
-        void navigator.clipboard?.writeText(this.currentMatchId);
+        const url = `${window.location.origin}${window.location.pathname}?match=${this.currentMatchId}`;
+        void navigator.clipboard?.writeText(url);
+        const btn = this.q("#btn-copy-match-id");
+        btn.textContent = "Copied!";
+        window.setTimeout(() => (btn.textContent = "Copy Duel Link"), 1600);
       }
     });
     this.q("#btn-play-again").addEventListener("click", () => this.callbacks.onReturnToTitle());
@@ -418,8 +445,17 @@ export class HudController {
     return el as HTMLElement;
   }
 
-  public setTitleError(msg: string): void {
+  public setTitleError(msg: string, showFaucet = false): void {
     this.titleErrorEl.textContent = msg;
+    if (showFaucet) {
+      const link = document.createElement("a");
+      link.href = "https://cloud.google.com/application/web3/faucet/ethereum/sepolia";
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.className = "telemetry-link";
+      link.textContent = " Open Sepolia faucet →";
+      this.titleErrorEl.appendChild(link);
+    }
   }
 
   public setMuted(muted: boolean): void {
@@ -484,9 +520,10 @@ export class HudController {
     this.actionBarEl.classList.toggle("hidden", inTitle || isFinished);
 
     this.commitFateBtn.classList.toggle("hidden", !state.pendingManualResolve);
+    this.retryKmsBtn.classList.toggle("hidden", !state.kmsRecoveryNeeded);
     this.timeoutBtn.classList.toggle("hidden", !state.canClaimTimeout);
 
-    const showTurnBtns = !state.pendingManualResolve && !state.waitingForOpponent;
+    const showTurnBtns = !state.pendingManualResolve && !state.waitingForOpponent && !state.kmsRecoveryNeeded;
     this.drinkBtn.classList.toggle("hidden", !showTurnBtns);
     this.offerBtn.classList.toggle("hidden", !showTurnBtns);
     this.drinkBtn.disabled = !canAct;
@@ -523,7 +560,7 @@ export class HudController {
     this.telAclEl.textContent = state.aclStatus;
     this.telAclEl.className = "acl-badge";
     if (state.aclStatus.includes("PRIVATE")) this.telAclEl.classList.add("private");
-    else if (state.aclStatus.includes("VERIFIED")) {
+    else if (state.aclStatus.includes("VERIFIED") && !state.pendingManualResolve) {
       this.telAclEl.classList.add(state.whisperTone === "venom" ? "venom" : "nectar");
     }
 

@@ -67,4 +67,4 @@ Keep your real voice natural and confident. Record `1920x1080` screen capture (O
 > • Three.js custom GLSL chiaroscuro sanctum, procedural Web Audio & live FHE Telemetry Drawer  
 >
 > Repo: https://github.com/Goodyness-dev/odu  
-> Sepolia Contract: https://sepolia.etherscan.io/address/0x8c46e29D3bFbb876878D3CD9605E3D68be81c7c3#code
+> Sepolia Contract: https://sepolia.etherscan.io/address/0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5#code

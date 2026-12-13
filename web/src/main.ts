@@ -2,17 +2,22 @@ import "./styles/main.css";
 import { SceneManager } from "./scene/SceneManager";
 import { AudioEngine } from "./audio/AudioEngine";
 import { LocalPreviewEngine } from "./demo/LocalPreviewEngine";
-import { SepoliaGameEngine } from "./chain/SepoliaGameEngine";
+import { SepoliaGameEngine, LowBalanceError, loadSavedMatch, clearSavedMatch } from "./chain/SepoliaGameEngine";
 import {
   DEFAULT_CONTRACT_ADDRESS,
   DEFAULT_SEPOLIA_RPC,
+  ODU_V1_CONTRACT_ADDRESS,
 } from "./chain/oraclesChaliceAbi";
 import { HudController } from "./ui/HudController";
 import type { ArtifactId } from "./scene/ArtifactsMesh";
 import type { EngineEffects, GameSnapshot } from "./types/game";
 
-const LS_CONTRACT = "odus_sepolia_contract_v1";
+const LS_CONTRACT = "odus_sepolia_contract_v2";
 const LS_RPC = "odus_sepolia_rpc_v1";
+
+function showEngineError(err: unknown): void {
+  hud.setTitleError((err as Error).message, err instanceof LowBalanceError);
+}
 
 const canvasRoot = document.getElementById("canvas-root");
 const hudRoot = document.getElementById("hud-root");
@@ -152,8 +157,14 @@ function initScene(): SceneManager {
 
 scene = initScene();
 
-const savedContract = localStorage.getItem(LS_CONTRACT) || DEFAULT_CONTRACT_ADDRESS;
+const storedContract = localStorage.getItem(LS_CONTRACT);
+const savedContract =
+  storedContract && storedContract.toLowerCase() !== ODU_V1_CONTRACT_ADDRESS.toLowerCase()
+    ? storedContract
+    : DEFAULT_CONTRACT_ADDRESS;
 const savedRpc = localStorage.getItem(LS_RPC) || DEFAULT_SEPOLIA_RPC;
+const urlMatchId = new URLSearchParams(window.location.search).get("match")?.trim() || "";
+const savedMatch = loadSavedMatch(savedContract);
 
 hud = new HudController(
   hudRoot,
@@ -172,7 +183,7 @@ hud = new HudController(
         await sepoliaEngine.startSoloMatch(contractAddr, rpcUrl);
         void refreshRelayerStatus();
       } catch (err) {
-        hud.setTitleError((err as Error).message);
+        showEngineError(err);
       }
     },
     onCreateSepoliaPvp: async (contractAddr, rpcUrl) => {
@@ -183,7 +194,7 @@ hud = new HudController(
         await sepoliaEngine.createPvpMatch(contractAddr, rpcUrl);
         void refreshRelayerStatus();
       } catch (err) {
-        hud.setTitleError((err as Error).message);
+        showEngineError(err);
       }
     },
     onJoinSepoliaPvp: async (contractAddr, rpcUrl, matchId) => {
@@ -194,8 +205,24 @@ hud = new HudController(
         await sepoliaEngine.joinPvpMatch(contractAddr, rpcUrl, matchId);
         void refreshRelayerStatus();
       } catch (err) {
-        hud.setTitleError((err as Error).message);
+        showEngineError(err);
       }
+    },
+    onResumeMatch: async (contractAddr, rpcUrl, matchId) => {
+      audio.unlock();
+      saveConfig(contractAddr, rpcUrl);
+      activeMode = "SEPOLIA";
+      try {
+        await sepoliaEngine.resumeMatch(contractAddr, rpcUrl, matchId);
+        void refreshRelayerStatus();
+      } catch (err) {
+        clearSavedMatch();
+        showEngineError(err);
+      }
+    },
+    onRetryKms: () => {
+      audio.unlock();
+      void sepoliaEngine.retryKmsRecovery();
     },
     onConfirmPendingReveal: () => {
       audio.unlock();
@@ -276,6 +303,8 @@ hud = new HudController(
     rpcUrl: savedRpc,
     relayerAddress: sepoliaEngine.relayer.getAddress(),
     relayerEnabled: sepoliaEngine.relayer.isEnabled(),
+    duelMatchId: urlMatchId,
+    resumeMatchId: savedMatch?.matchId ?? "",
   },
 );
 

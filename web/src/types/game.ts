@@ -32,6 +32,8 @@ export interface GameSnapshot {
   whisperTone: "default" | "venom" | "nectar" | "oath";
   winner: "PLAYER" | "ORACLE" | null;
   pendingManualResolve: boolean;
+  /** True when Zama KMS decryption failed after all retries and the match awaits a manual retry. */
+  kmsRecoveryNeeded: boolean;
   waitingForOpponent: boolean;
   canClaimTimeout: boolean;
   rivalLabel: string;

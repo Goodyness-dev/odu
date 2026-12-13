@@ -529,13 +529,19 @@ contract OraclesChalice is ZamaEthereumConfig {
                 j = FHE.rem(FHE.randEuint8(), uint8(i + 1));
             }
 
+            // Cache each encrypted equality once per step (saves ~10 FHE.eq per reload)
+            ebool[6] memory isJ;
+            for (uint8 k = 0; k <= i; k++) {
+                isJ[k] = FHE.eq(j, k);
+            }
+
             ebool valI = arr[i];
             ebool valJ = arr[0];
             for (uint8 k = 1; k <= i; k++) {
-                valJ = FHE.select(FHE.eq(j, k), arr[k], valJ);
+                valJ = FHE.select(isJ[k], arr[k], valJ);
             }
             for (uint8 k = 0; k < i; k++) {
-                arr[k] = FHE.select(FHE.eq(j, k), valI, arr[k]);
+                arr[k] = FHE.select(isJ[k], valI, arr[k]);
             }
             arr[i] = valJ;
         }
@@ -566,8 +572,15 @@ contract OraclesChalice is ZamaEthereumConfig {
             _addItem(m.inv1, uint8((seed >> 4) & 3));
         }
 
-        _addItem(m.inv2, uint8((seed >> 8) & 3));
-        _addItem(m.inv2, uint8((seed >> 12) & 3));
+        if (m.mode == Mode.SOLO) {
+            // The blind Oracle Bot only spends Blood Oath (2) and Antidote (3);
+            // never fill its bag with items it cannot use.
+            _addItem(m.inv2, uint8(2 + ((seed >> 8) & 1)));
+            _addItem(m.inv2, uint8(2 + ((seed >> 9) & 1)));
+        } else {
+            _addItem(m.inv2, uint8((seed >> 8) & 3));
+            _addItem(m.inv2, uint8((seed >> 12) & 3));
+        }
     }
 
     function _addItem(Inventory storage inv, uint8 preferredType) internal {

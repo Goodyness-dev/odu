@@ -10,6 +10,31 @@ export interface PublicDecryptBoolResult {
   abiEncodedClearValues: `0x${string}`;
 }
 
+export type RetryNotice = (attempt: number, maxAttempts: number, delayMs: number, err: unknown) => void;
+
+const RETRY_DELAYS_MS = [2000, 4000, 6000];
+
+/** Retries transient Zama relayer / KMS failures with 2s / 4s / 6s backoff. */
+async function withRetry<T>(fn: () => Promise<T>, onRetry?: RetryNotice): Promise<T> {
+  const maxAttempts = RETRY_DELAYS_MS.length + 1;
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      // Never retry an explicit user rejection (e.g. declined EIP-712 signature)
+      const code = (err as { code?: number | string })?.code;
+      if (code === 4001 || code === "ACTION_REJECTED") throw err;
+      if (attempt === maxAttempts) break;
+      const delay = RETRY_DELAYS_MS[attempt - 1];
+      onRetry?.(attempt, maxAttempts, delay, err);
+      await new Promise((r) => window.setTimeout(r, delay));
+    }
+  }
+  throw lastErr;
+}
+
 export class ZamaClient {
   private readonly sdk: ZamaSDK;
 
@@ -30,8 +55,11 @@ export class ZamaClient {
     this.sdk = new ZamaSDK(config);
   }
 
-  public async publicDecryptBool(handle: `0x${string}`): Promise<PublicDecryptBoolResult> {
-    const result = await this.sdk.decryption.decryptPublicValues([handle]);
+  public async publicDecryptBool(
+    handle: `0x${string}`,
+    onRetry?: RetryNotice,
+  ): Promise<PublicDecryptBoolResult> {
+    const result = await withRetry(() => this.sdk.decryption.decryptPublicValues([handle]), onRetry);
 
     let clearIsVenom: boolean;
     if (result.abiEncodedClearValues && result.abiEncodedClearValues !== "0x") {
@@ -54,18 +82,23 @@ export class ZamaClient {
   public async privatePeekBool(
     handle: `0x${string}`,
     contractAddress: `0x${string}`,
+    onRetry?: RetryNotice,
   ): Promise<boolean> {
     const hasPermit = await this.sdk.permits.hasPermit([contractAddress]);
     if (!hasPermit) {
       await this.sdk.permits.grantPermit([contractAddress]);
     }
 
-    const values = await this.sdk.decryption.decryptValues([
-      {
-        encryptedValue: handle,
-        contractAddress,
-      },
-    ]);
+    const values = await withRetry(
+      () =>
+        this.sdk.decryption.decryptValues([
+          {
+            encryptedValue: handle,
+            contractAddress,
+          },
+        ]),
+      onRetry,
+    );
 
     return Boolean(values[handle]);
   }

@@ -309,6 +309,37 @@ describe("OraclesChalice (Zama FHEVM)", function () {
     expect(finalState.winner).to.equal(player2.address);
   });
 
+  it("only grants the Solo Oracle Bot items it can spend (Blood Oath / Antidote)", async function () {
+    await (await contract.connect(player1).createSoloMatch()).wait();
+    const matchId = 1n;
+
+    let maxReload = 0n;
+    for (let step = 0; step < 40; step++) {
+      const [, botInv] = await contract.getInventories(matchId);
+      expect(botInv.oraclesEye).to.equal(0n);
+      expect(botInv.shatter).to.equal(0n);
+      expect(botInv.bloodOath + botInv.antidote).to.be.lessThanOrEqual(4n);
+
+      const state = await contract.getMatchPublicState(matchId);
+      if (state.reloadCount > maxReload) maxReload = state.reloadCount;
+      if (state.phase === Phase.FINISHED) break;
+
+      if (state.phase === Phase.AWAITING_REVEAL) {
+        await resolveCurrentReveal(matchId, player1);
+      } else {
+        // Burn through chambers with Shatter when possible to reach later reloads without dying
+        const [playerInv] = await contract.getInventories(matchId);
+        if (playerInv.shatter > 0n) {
+          await (await contract.connect(player1).useShatter(matchId)).wait();
+        } else {
+          await (await contract.connect(player1).drink(matchId, false)).wait();
+        }
+        await resolveCurrentReveal(matchId, player1);
+      }
+    }
+    expect(maxReload).to.be.greaterThanOrEqual(1n);
+  });
+
   it("plays a complete Solo match vs. Oracle Bot all the way to FINISHED", async function () {
     await (await contract.connect(player1).createSoloMatch()).wait();
     const matchId = 1n;
