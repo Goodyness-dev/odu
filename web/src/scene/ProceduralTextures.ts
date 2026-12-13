@@ -1,65 +1,50 @@
 import * as THREE from "three";
-
-export interface PbrTextureSet {
-  map: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
-  roughnessMap: THREE.CanvasTexture;
-}
-
-export interface SealTextureSet {
-  map: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
-  emissiveMap: THREE.CanvasTexture;
-}
+import { createSobelDerivedTextures } from "../util/normalFromHeight";
 
 export interface SanctumTextureLibrary {
-  irokoWood: PbrTextureSet;
-  hammeredBronze: PbrTextureSet;
-  yorubaBandBump: THREE.CanvasTexture;
-  obsidianSeal: SealTextureSet;
-  sanctuaryStone: PbrTextureSet;
-  contactShadow: THREE.CanvasTexture;
-  irokoTablePhoto: THREE.Texture;
+  basaltAlbedo: THREE.Texture;
+  basaltNormal: THREE.CanvasTexture;
+  basaltRoughness: THREE.CanvasTexture;
+  goldAlbedo: THREE.Texture;
+  goldNormal: THREE.CanvasTexture;
+  bronzeAlbedo: THREE.Texture;
+  bronzeNormal: THREE.CanvasTexture;
+  terracottaAlbedo: THREE.Texture;
+  maskAlbedo: THREE.Texture;
+  maskNormal: THREE.CanvasTexture;
   asoOkeCloth: THREE.Texture;
-  beninMask: THREE.Texture;
-  terracottaWall: THREE.Texture;
-  wetBasalt: THREE.Texture;
-  beninBronzePhoto: THREE.Texture;
+  oduAtlas: THREE.CanvasTexture;
+  skyEquirect: THREE.CanvasTexture;
+  haloRing: THREE.CanvasTexture;
+  rainStreak: THREE.CanvasTexture;
+  spark: THREE.CanvasTexture;
+  steamPuff: THREE.CanvasTexture;
+  contactShadow: THREE.CanvasTexture;
   dispose: () => void;
 }
 
-function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
   if (!ctx) throw new Error("2D canvas context unavailable");
-  return [canvas, ctx];
+  return [c, ctx];
 }
 
-function finalizeTexture(
+function finalizeCanvas(
   canvas: HTMLCanvasElement,
   isColor: boolean,
   anisotropy: number,
-  repeatX = 1,
-  repeatY = 1,
+  wrap: THREE.Wrapping = THREE.RepeatWrapping,
 ): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
+  tex.wrapS = wrap;
+  tex.wrapT = wrap;
   tex.anisotropy = anisotropy;
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
-}
-
-function seededRand(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
 }
 
 export function createSanctumTextures(maxAnisotropy: number): SanctumTextureLibrary {
@@ -70,324 +55,298 @@ export function createSanctumTextures(maxAnisotropy: number): SanctumTextureLibr
     return t;
   };
   const loader = new THREE.TextureLoader();
-  const loadPhoto = (
-    url: string,
-    wrap: THREE.Wrapping,
-    repeatX = 1,
-    repeatY = 1,
-  ): THREE.Texture => {
-    const tex = loader.load(url);
-    tex.wrapS = wrap;
-    tex.wrapT = wrap;
-    tex.repeat.set(repeatX, repeatY);
-    tex.anisotropy = anisotropy;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return track(tex);
+
+  const loadAlbedo = (url: string, wrap: THREE.Wrapping, rx = 1, ry = 1): THREE.Texture => {
+    const t = loader.load(url);
+    t.wrapS = wrap;
+    t.wrapT = wrap;
+    t.repeat.set(rx, ry);
+    t.anisotropy = anisotropy;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return track(t);
   };
 
-  // 1. Aged Iroko Wood (1024x1024)
-  const irokoWood = (() => {
-    const size = 512;
-    const [colC, colX] = makeCanvas(size, size);
-    const [bmpC, bmpX] = makeCanvas(size, size);
-    const [rghC, rghX] = makeCanvas(size, size);
-    const rand = seededRand(4109);
+  // 1. Photorealistic PBR Albedos + Sobel Normal / Wet Roughness Maps
+  const basaltAlbedo = loadAlbedo("./assets/basalt_albedo.jpg", THREE.RepeatWrapping, 6, 6);
+  const basaltDerived = createSobelDerivedTextures("./assets/basalt_albedo.jpg", anisotropy, 6, 6, 2.8, true);
+  track(basaltDerived.normalMap);
+  track(basaltDerived.roughnessMap);
 
-    colX.fillStyle = "#1A0E09";
-    colX.fillRect(0, 0, size, size);
-    bmpX.fillStyle = "#808080";
-    bmpX.fillRect(0, 0, size, size);
-    rghX.fillStyle = "#989898";
-    rghX.fillRect(0, 0, size, size);
+  const goldAlbedo = loadAlbedo("./assets/gold_hammered_albedo.jpg", THREE.RepeatWrapping, 2, 2);
+  const goldDerived = createSobelDerivedTextures("./assets/gold_hammered_albedo.jpg", anisotropy, 2, 2, 1.9, false);
+  track(goldDerived.normalMap);
+  track(goldDerived.roughnessMap);
 
-    for (let y = 0; y < size; y++) {
-      const wave = Math.sin(y * 0.045) * 6 + Math.cos(y * 0.13) * 2.5;
-      const shade = 0.62 + rand() * 0.45;
-      const r = Math.min(255, Math.floor(34 * shade));
-      const g = Math.min(255, Math.floor(17 * shade));
-      const b = Math.min(255, Math.floor(10 * shade));
-      colX.strokeStyle = `rgb(${r},${g},${b})`;
-      colX.lineWidth = 1.2 + rand() * 1.4;
-      colX.beginPath();
-      colX.moveTo(0, y);
-      for (let x = 0; x <= size; x += 32) {
-        colX.lineTo(x, y + Math.sin(x * 0.02 + wave) * 2.2);
-      }
-      colX.stroke();
+  const bronzeAlbedo = loadAlbedo("./assets/bronze_albedo.jpg", THREE.RepeatWrapping, 2, 2);
+  const bronzeDerived = createSobelDerivedTextures("./assets/bronze_albedo.jpg", anisotropy, 2, 2, 2.4, false);
+  track(bronzeDerived.normalMap);
+  track(bronzeDerived.roughnessMap);
 
-      const bVal = Math.floor(110 + rand() * 50);
-      bmpX.strokeStyle = `rgb(${bVal},${bVal},${bVal})`;
-      bmpX.lineWidth = 1.1;
-      bmpX.beginPath();
-      bmpX.moveTo(0, y);
-      bmpX.lineTo(size, y + Math.sin(wave) * 1.5);
-      bmpX.stroke();
+  const terracottaAlbedo = loadAlbedo("./assets/terracotta_albedo.jpg", THREE.RepeatWrapping, 2, 2);
+  const maskAlbedo = loadAlbedo("./assets/mask_albedo.jpg", THREE.ClampToEdgeWrapping, 1, 1);
+  const maskDerived = createSobelDerivedTextures("./assets/mask_albedo.jpg", anisotropy, 1, 1, 3.0, false);
+  maskDerived.normalMap.wrapS = THREE.ClampToEdgeWrapping;
+  maskDerived.normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  track(maskDerived.normalMap);
+  track(maskDerived.roughnessMap);
 
-      const rVal = Math.floor(105 + rand() * 65);
-      rghX.strokeStyle = `rgb(${rVal},${rVal},${rVal})`;
-      rghX.lineWidth = 1.3;
-      rghX.beginPath();
-      rghX.moveTo(0, y);
-      rghX.lineTo(size, y);
-      rghX.stroke();
-    }
+  const asoOkeCloth = loadAlbedo("./assets/aso_oke_cloth.jpg", THREE.RepeatWrapping, 2, 1);
 
-    // Subtle dark knots & radial oiled polish toward table center
-    for (let k = 0; k < 5; k++) {
-      const kx = rand() * size;
-      const ky = rand() * size;
-      const rad = 14 + rand() * 22;
-      const grad = colX.createRadialGradient(kx, ky, 2, kx, ky, rad);
-      grad.addColorStop(0, "rgba(18, 10, 6, 0.7)");
-      grad.addColorStop(1, "rgba(42, 26, 18, 0)");
-      colX.fillStyle = grad;
-      colX.beginPath();
-      colX.ellipse(kx, ky, rad * 1.8, rad * 0.7, 0, 0, Math.PI * 2);
-      colX.fill();
-    }
+  // 2. 4x4 Odù Ifá Cipher Glyph Atlas (1024x1024, pure white glyphs on black for shader tinting)
+  const oduAtlas = (() => {
+    const size = 1024;
+    const cell = size / 4;
+    const [c, ctx] = makeCanvas(size, size);
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, size, size);
 
-    return {
-      map: track(finalizeTexture(colC, true, anisotropy, 2, 2)),
-      bumpMap: track(finalizeTexture(bmpC, false, anisotropy, 2, 2)),
-      roughnessMap: track(finalizeTexture(rghC, false, anisotropy, 2, 2)),
-    };
-  })();
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.fillStyle = "#FFFFFF";
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
 
-  // 2. Hammered Bronze (512x512)
-  const hammeredBronze = (() => {
-    const size = 512;
-    const [colC, colX] = makeCanvas(size, size);
-    const [bmpC, bmpX] = makeCanvas(size, size);
-    const [rghC, rghX] = makeCanvas(size, size);
-    const rand = seededRand(8821);
+    for (let idx = 0; idx < 16; idx++) {
+      const col = idx % 4;
+      const row = Math.floor(idx / 4);
+      const cx = col * cell + cell * 0.5;
+      const cy = row * cell + cell * 0.5;
 
-    colX.fillStyle = "#C48F3B";
-    colX.fillRect(0, 0, size, size);
-    bmpX.fillStyle = "#909090";
-    bmpX.fillRect(0, 0, size, size);
-    rghX.fillStyle = "#484848";
-    rghX.fillRect(0, 0, size, size);
+      // Each of the 16 principal Odù Ifá patterns encoded as 4 rows of single (I) or double (II) strokes
+      const drawHalf = (xOff: number, bits: number) => {
+        for (let r = 0; r < 4; r++) {
+          const y0 = cy - 72 + r * 44;
+          const y1 = y0 + 26;
+          const isDouble = ((bits >> r) & 1) === 1;
+          ctx.lineWidth = 10;
+          if (isDouble) {
+            ctx.beginPath();
+            ctx.moveTo(cx + xOff - 12, y0);
+            ctx.lineTo(cx + xOff - 12, y1);
+            ctx.moveTo(cx + xOff + 12, y0);
+            ctx.lineTo(cx + xOff + 12, y1);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(cx + xOff, y0);
+            ctx.lineTo(cx + xOff, y1);
+            ctx.stroke();
+          }
+        }
+      };
 
-    for (let i = 0; i < 650; i++) {
-      const cx = rand() * size;
-      const cy = rand() * size;
-      const r = 6 + rand() * 14;
+      drawHalf(-38, idx);
+      drawHalf(38, (idx * 5 + 3) & 15);
 
-      const cGrad = colX.createRadialGradient(cx, cy, 1, cx, cy, r);
-      const warm = rand() > 0.45 ? "rgba(228, 178, 86, 0.28)" : "rgba(74, 48, 18, 0.34)";
-      cGrad.addColorStop(0, warm);
-      cGrad.addColorStop(1, "rgba(196, 143, 59, 0)");
-      colX.fillStyle = cGrad;
-      colX.beginPath();
-      colX.arc(cx, cy, r, 0, Math.PI * 2);
-      colX.fill();
-
-      const bGrad = bmpX.createRadialGradient(cx, cy, 0, cx, cy, r);
-      bGrad.addColorStop(0, "rgba(65, 65, 65, 0.55)");
-      bGrad.addColorStop(0.85, "rgba(195, 195, 195, 0.35)");
-      bGrad.addColorStop(1, "rgba(144, 144, 144, 0)");
-      bmpX.fillStyle = bGrad;
-      bmpX.beginPath();
-      bmpX.arc(cx, cy, r, 0, Math.PI * 2);
-      bmpX.fill();
-
-      const rGrad = rghX.createRadialGradient(cx, cy, 0, cx, cy, r);
-      rGrad.addColorStop(0, "rgba(120, 120, 120, 0.3)");
-      rGrad.addColorStop(1, "rgba(70, 70, 70, 0)");
-      rghX.fillStyle = rGrad;
-      rghX.beginPath();
-      rghX.arc(cx, cy, r, 0, Math.PI * 2);
-      rghX.fill();
-    }
-
-    return {
-      map: track(finalizeTexture(colC, true, anisotropy, 2, 2)),
-      bumpMap: track(finalizeTexture(bmpC, false, anisotropy, 2, 2)),
-      roughnessMap: track(finalizeTexture(rghC, false, anisotropy, 2, 2)),
-    };
-  })();
-
-  // 3. Yoruba-Inspired Geometric Motif Band (512x128)
-  const yorubaBandBump = (() => {
-    const w = 512;
-    const h = 128;
-    const [c, ctx] = makeCanvas(w, h);
-    ctx.fillStyle = "#606060";
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.strokeStyle = "#EAEAEA";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(0, 10, w, h - 20);
-
-    const step = 64;
-    for (let x = 0; x < w; x += step) {
-      const mx = x + step / 2;
-      const my = h / 2;
+      // Subtle Yoruba carved diamond accent framing each cell
+      ctx.lineWidth = 3;
+      ctx.globalAlpha = 0.55;
       ctx.beginPath();
-      ctx.moveTo(mx, 18);
-      ctx.lineTo(x + step - 8, my);
-      ctx.lineTo(mx, h - 18);
-      ctx.lineTo(x + 8, my);
+      ctx.moveTo(cx, cy - 102);
+      ctx.lineTo(cx + 96, cy);
+      ctx.lineTo(cx, cy + 102);
+      ctx.lineTo(cx - 96, cy);
       ctx.closePath();
       ctx.stroke();
-
-      ctx.fillStyle = "#D8D8D8";
-      ctx.beginPath();
-      ctx.arc(mx, my, 7, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = 1.0;
     }
-    return track(finalizeTexture(c, false, anisotropy, 4, 1));
+
+    return track(finalizeCanvas(c, false, anisotropy, THREE.ClampToEdgeWrapping));
   })();
 
-  // 4. Obsidian Wax Seal Lid + Glowing Cipher Ring (512x512)
-  const obsidianSeal = (() => {
-    const size = 512;
-    const [colC, colX] = makeCanvas(size, size);
-    const [bmpC, bmpX] = makeCanvas(size, size);
-    const [emiC, emiX] = makeCanvas(size, size);
-    const rand = seededRand(9012);
+  // 3. Equirectangular Night Storm Sky (2048x1024 for PMREM environment lighting)
+  const skyEquirect = (() => {
+    const w = 2048;
+    const h = 1024;
+    const [c, ctx] = makeCanvas(w, h);
 
-    colX.fillStyle = "#0B090C";
-    colX.fillRect(0, 0, size, size);
-    bmpX.fillStyle = "#808080";
-    bmpX.fillRect(0, 0, size, size);
-    emiX.fillStyle = "#000000";
-    emiX.fillRect(0, 0, size, size);
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0.0, "#04070e");
+    grad.addColorStop(0.32, "#081020");
+    grad.addColorStop(0.49, "#11223d");
+    grad.addColorStop(0.55, "#080f1d");
+    grad.addColorStop(1.0, "#03050a");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
 
-    // Subtle volcanic sheen speckles
-    for (let i = 0; i < 900; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      const v = Math.floor(10 + rand() * 14);
-      colX.fillStyle = `rgb(${v},${v - 2},${v + 1})`;
-      colX.fillRect(x, y, 2, 2);
-
-      const bv = Math.floor(100 + rand() * 55);
-      bmpX.fillStyle = `rgb(${bv},${bv},${bv})`;
-      bmpX.fillRect(x, y, 3, 3);
+    // Distant storm cloud banks & cool electric-blue horizon lightning glow
+    let s = 7711;
+    const rand = () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+    for (let i = 0; i < 42; i++) {
+      const cx = rand() * w;
+      const cy = h * (0.12 + rand() * 0.38);
+      const rx = 120 + rand() * 320;
+      const ry = 35 + rand() * 95;
+      const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, rx);
+      const bright = rand() > 0.78;
+      g.addColorStop(0, bright ? "rgba(130, 178, 255, 0.24)" : "rgba(22, 38, 66, 0.34)");
+      g.addColorStop(1, "rgba(5, 8, 15, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
 
+    // Subtle moonlit break high on upper-right for crisp speculars on wet basalt & gold
+    const moonG = ctx.createRadialGradient(w * 0.72, h * 0.22, 8, w * 0.72, h * 0.22, 260);
+    moonG.addColorStop(0, "rgba(190, 218, 255, 0.65)");
+    moonG.addColorStop(0.3, "rgba(105, 148, 215, 0.22)");
+    moonG.addColorStop(1, "rgba(5, 8, 15, 0)");
+    ctx.fillStyle = moonG;
+    ctx.fillRect(0, 0, w, h);
+
+    const tex = finalizeCanvas(c, true, 1, THREE.ClampToEdgeWrapping);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    return track(tex);
+  })();
+
+  // 4. Ornate Gold Benin/Yoruba Halo Ring (1024x1024 transparent)
+  const haloRing = (() => {
+    const size = 1024;
+    const [c, ctx] = makeCanvas(size, size);
     const cx = size / 2;
     const cy = size / 2;
 
-    // Outer cryptographic perimeter ring
-    emiX.strokeStyle = "#A3722E";
-    emiX.lineWidth = 3;
-    emiX.beginPath();
-    emiX.arc(cx, cy, 178, 0, Math.PI * 2);
-    emiX.stroke();
+    const ringGrad = ctx.createRadialGradient(cx, cy, 310, cx, cy, 480);
+    ringGrad.addColorStop(0, "#B07C25");
+    ringGrad.addColorStop(0.5, "#F2CA6B");
+    ringGrad.addColorStop(1, "#9B6A1E");
 
-    // Authentic Odù Ifá divination stroke pairs (| || |) etched into the wax seal
-    const drawOduCol = (xPos: number, doubleFlags: [boolean, boolean, boolean, boolean]) => {
-      for (let row = 0; row < 4; row++) {
-        const y0 = cy - 66 + row * 36;
-        const y1 = y0 + 24;
-        const isDouble = doubleFlags[row];
-        const offsets = isDouble ? [-7, 7] : [0];
-        for (const dx of offsets) {
-          emiX.strokeStyle = "#F5B849";
-          emiX.lineWidth = 5;
-          emiX.lineCap = "round";
-          emiX.beginPath();
-          emiX.moveTo(xPos + dx, y0);
-          emiX.lineTo(xPos + dx, y1);
-          emiX.stroke();
+    ctx.strokeStyle = ringGrad;
+    ctx.lineWidth = 20;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 418, 0, Math.PI * 2);
+    ctx.stroke();
 
-          bmpX.strokeStyle = "#222222";
-          bmpX.lineWidth = 6;
-          bmpX.lineCap = "round";
-          bmpX.beginPath();
-          bmpX.moveTo(xPos + dx, y0);
-          bmpX.lineTo(xPos + dx, y1);
-          bmpX.stroke();
-        }
-      }
-    };
-    drawOduCol(cx - 26, [false, true, false, false]);
-    drawOduCol(cx + 26, [true, false, true, false]);
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 355, 0, Math.PI * 2);
+    ctx.stroke();
 
-    return {
-      map: track(finalizeTexture(colC, true, anisotropy, 1, 1)),
-      bumpMap: track(finalizeTexture(bmpC, false, anisotropy, 1, 1)),
-      emissiveMap: track(finalizeTexture(emiC, true, anisotropy, 1, 1)),
-    };
-  })();
+    // 24 Benin geometric diamond rosettes & radial sun spokes between inner & outer rings
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
 
-  // 5. Sanctuary Stone Floor (512x512)
-  const sanctuaryStone = (() => {
-    const size = 512;
-    const [colC, colX] = makeCanvas(size, size);
-    const [bmpC, bmpX] = makeCanvas(size, size);
-    const [rghC, rghX] = makeCanvas(size, size);
-    const rand = seededRand(3377);
+      ctx.strokeStyle = "#E6B854";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(cx + cos * 356, cy + sin * 356);
+      ctx.lineTo(cx + cos * 458, cy + sin * 458);
+      ctx.stroke();
 
-    colX.fillStyle = "#121014";
-    colX.fillRect(0, 0, size, size);
-    bmpX.fillStyle = "#808080";
-    bmpX.fillRect(0, 0, size, size);
-    rghX.fillStyle = "#C8C8C8";
-    rghX.fillRect(0, 0, size, size);
-
-    for (let i = 0; i < 1400; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      const r = 2 + rand() * 8;
-      const v = Math.floor(14 + rand() * 14);
-      colX.fillStyle = `rgba(${v},${v - 1},${v + 3},0.35)`;
-      colX.beginPath();
-      colX.arc(x, y, r, 0, Math.PI * 2);
-      colX.fill();
-
-      const b = Math.floor(90 + rand() * 70);
-      bmpX.fillStyle = `rgba(${b},${b},${b},0.3)`;
-      bmpX.beginPath();
-      bmpX.arc(x, y, r, 0, Math.PI * 2);
-      bmpX.fill();
+      const rx = cx + cos * 386;
+      const ry = cy + sin * 386;
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(a);
+      ctx.fillStyle = "#FFD678";
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(0, 11);
+      ctx.lineTo(-16, 0);
+      ctx.lineTo(0, -11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     }
 
-    return {
-      map: track(finalizeTexture(colC, true, anisotropy, 4, 4)),
-      bumpMap: track(finalizeTexture(bmpC, false, anisotropy, 4, 4)),
-      roughnessMap: track(finalizeTexture(rghC, false, anisotropy, 4, 4)),
-    };
+    return track(finalizeCanvas(c, true, anisotropy, THREE.ClampToEdgeWrapping));
   })();
 
-  // 6. Soft Radial Contact Shadow Texture (128x128)
+  // 5. Soft Vertical Rain Streak (64x512 transparent)
+  const rainStreak = (() => {
+    const [c, ctx] = makeCanvas(64, 512);
+    const vGrad = ctx.createLinearGradient(0, 0, 0, 512);
+    vGrad.addColorStop(0.0, "rgba(255,255,255,0)");
+    vGrad.addColorStop(0.25, "rgba(235,245,255,0.65)");
+    vGrad.addColorStop(0.75, "rgba(255,255,255,0.95)");
+    vGrad.addColorStop(1.0, "rgba(255,255,255,0)");
+
+    const hGrad = ctx.createLinearGradient(0, 0, 64, 0);
+    hGrad.addColorStop(0, "rgba(255,255,255,0)");
+    hGrad.addColorStop(0.5, "rgba(255,255,255,1)");
+    hGrad.addColorStop(1, "rgba(255,255,255,0)");
+
+    ctx.fillStyle = vGrad;
+    ctx.fillRect(0, 0, 64, 512);
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.fillStyle = hGrad;
+    ctx.fillRect(0, 0, 64, 512);
+    return track(finalizeCanvas(c, true, 1, THREE.ClampToEdgeWrapping));
+  })();
+
+  // 6. Spark Sprite (256x256)
+  const spark = (() => {
+    const [c, ctx] = makeCanvas(256, 256);
+    const g = ctx.createRadialGradient(128, 128, 2, 128, 128, 124);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.25, "rgba(240,248,255,0.75)");
+    g.addColorStop(0.6, "rgba(180,210,255,0.22)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    return track(finalizeCanvas(c, true, 1, THREE.ClampToEdgeWrapping));
+  })();
+
+  // 7. Soft Steam Puff (256x256 transparent)
+  const steamPuff = (() => {
+    const [c, ctx] = makeCanvas(256, 256);
+    const blobs = [
+      [128, 128, 86],
+      [98, 118, 62],
+      [154, 134, 64],
+      [124, 96, 56],
+    ];
+    for (const [bx, by, br] of blobs) {
+      const g = ctx.createRadialGradient(bx, by, 6, bx, by, br);
+      g.addColorStop(0, "rgba(235, 240, 250, 0.34)");
+      g.addColorStop(0.6, "rgba(195, 210, 230, 0.14)");
+      g.addColorStop(1, "rgba(195, 210, 230, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return track(finalizeCanvas(c, true, 1, THREE.ClampToEdgeWrapping));
+  })();
+
+  // 8. Soft Radial Contact Shadow / Mask Alpha Vignette
   const contactShadow = (() => {
-    const size = 128;
-    const [c, ctx] = makeCanvas(size, size);
-    const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
-    grad.addColorStop(0, "rgba(0, 0, 0, 0.72)");
-    grad.addColorStop(0.55, "rgba(0, 0, 0, 0.34)");
-    grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-    return track(finalizeTexture(c, true, 1, 1, 1));
+    const [c, ctx] = makeCanvas(128, 128);
+    const g = ctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+    g.addColorStop(0, "rgba(255, 255, 255, 1)");
+    g.addColorStop(0.68, "rgba(255, 255, 255, 0.85)");
+    g.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    return track(finalizeCanvas(c, false, 1, THREE.ClampToEdgeWrapping));
   })();
-
-  // 7. Photorealistic Generated PBR Textures
-  const irokoTablePhoto = loadPhoto("./textures/iroko_table.jpg", THREE.ClampToEdgeWrapping, 1, 1);
-  const asoOkeCloth = loadPhoto("./textures/aso_oke_cloth.jpg", THREE.RepeatWrapping, 1, 2.2);
-  const beninMask = loadPhoto("./textures/benin_mask.jpg", THREE.ClampToEdgeWrapping, 1, 1);
-  const terracottaWall = loadPhoto("./textures/terracotta_wall.jpg", THREE.RepeatWrapping, 2.5, 1.5);
-  const wetBasalt = loadPhoto("./textures/wet_basalt.jpg", THREE.RepeatWrapping, 2, 2);
-  const beninBronzePhoto = loadPhoto("./textures/benin_bronze.jpg", THREE.RepeatWrapping, 1.5, 1.5);
 
   return {
-    irokoWood,
-    hammeredBronze,
-    yorubaBandBump,
-    obsidianSeal,
-    sanctuaryStone,
-    contactShadow,
-    irokoTablePhoto,
+    basaltAlbedo,
+    basaltNormal: basaltDerived.normalMap,
+    basaltRoughness: basaltDerived.roughnessMap,
+    goldAlbedo,
+    goldNormal: goldDerived.normalMap,
+    bronzeAlbedo,
+    bronzeNormal: bronzeDerived.normalMap,
+    terracottaAlbedo,
+    maskAlbedo,
+    maskNormal: maskDerived.normalMap,
     asoOkeCloth,
-    beninMask,
-    terracottaWall,
-    wetBasalt,
-    beninBronzePhoto,
+    oduAtlas,
+    skyEquirect,
+    haloRing,
+    rainStreak,
+    spark,
+    steamPuff,
+    contactShadow,
     dispose: () => {
-      for (const tex of tracked) tex.dispose();
+      for (const t of tracked) t.dispose();
     },
   };
 }

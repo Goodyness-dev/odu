@@ -15,6 +15,7 @@ export interface HudCallbacks {
   onOfferOracle: () => void;
   onArtifactClick: (id: ArtifactId) => void;
   onToggleMute: () => void;
+  onCycleQuality: () => void;
   onRestoreContext: () => void;
   onToggleRelayer: (enabled: boolean) => void;
   onFundRelayer: () => void;
@@ -73,6 +74,7 @@ export class HudController {
   private pvpLobbyIdEl!: HTMLElement;
   private chipButtons: Partial<Record<ArtifactId, HTMLButtonElement>> = {};
   private muteBtn!: HTMLButtonElement;
+  private qualityBtn!: HTMLButtonElement;
   private drawerEl!: HTMLElement;
   private drawerToggleBtn!: HTMLButtonElement;
   private rulesModalEl!: HTMLElement;
@@ -121,6 +123,7 @@ export class HudController {
           <div class="pill" id="mode-pill">SANCTUM</div>
         </div>
         <div class="controls-group">
+          <button class="icon-btn" id="btn-quality">Quality: Auto</button>
           <button class="icon-btn" id="btn-mute">${initialMuted ? "Audio: Off" : "Audio: On"}</button>
           <button class="icon-btn" id="btn-rules">Rules</button>
           <button class="icon-btn" id="btn-fhe-drawer">FHE Proof</button>
@@ -335,6 +338,7 @@ export class HudController {
     this.pvpLobbyBannerEl = this.q("#pvp-lobby-banner");
     this.pvpLobbyIdEl = this.q("#pvp-lobby-id");
     this.muteBtn = this.q("#btn-mute") as HTMLButtonElement;
+    this.qualityBtn = this.q("#btn-quality") as HTMLButtonElement;
     this.drawerEl = this.q("#fhe-drawer");
     this.drawerToggleBtn = this.q("#btn-fhe-drawer") as HTMLButtonElement;
     this.rulesModalEl = this.q("#rules-modal");
@@ -413,6 +417,7 @@ export class HudController {
     this.drinkBtn.addEventListener("click", () => this.callbacks.onDrinkSelf());
     this.offerBtn.addEventListener("click", () => this.callbacks.onOfferOracle());
     this.muteBtn.addEventListener("click", () => this.callbacks.onToggleMute());
+    this.qualityBtn.addEventListener("click", () => this.callbacks.onCycleQuality());
 
     this.drawerToggleBtn.addEventListener("click", () => {
       const hidden = this.drawerEl.classList.toggle("hidden");
@@ -462,6 +467,12 @@ export class HudController {
     this.muteBtn.textContent = muted ? "Audio: Off" : "Audio: On";
   }
 
+  public setQualityLabel(setting: string, activeTier: string): void {
+    const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+    this.qualityBtn.textContent =
+      setting === "auto" ? `Quality: Auto (${cap(activeTier)})` : `Quality: ${cap(setting)}`;
+  }
+
   public setRelayerStatus(enabled: boolean, balanceEth: string): void {
     this.relayerToggleBtn.classList.toggle("active", enabled);
     this.relayerToggleBtn.textContent = enabled ? "Auto-Settle: ON" : "Auto-Settle: OFF";
@@ -506,10 +517,10 @@ export class HudController {
     this.finishOverlayEl.classList.toggle("hidden", !isFinished);
     if (isFinished) {
       const playerWon = state.winner === "PLAYER";
-      this.finishTitleEl.textContent = playerWon ? "SANCTUM CLAIMED" : "EXTINGUISHED";
+      this.finishTitleEl.textContent = playerWon ? "YOU SURVIVED" : "THE ORACLE CLAIMS YOU";
       this.finishSubEl.textContent = playerWon
-        ? "Your rival's final Fitila lamp fades. Victory verified via Zama FHEVM."
-        : "Your final Fitila lamp went dark. The Sanctum claims another challenger.";
+        ? "Your rival's final oil lamp fades in the storm. Victory verified on FHEVM."
+        : "Your final oil lamp went dark. Sango's Storm Altar claims another challenger.";
     }
 
     this.currentMatchId = state.matchId || "";

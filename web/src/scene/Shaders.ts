@@ -210,8 +210,11 @@ export const VignetteGrainShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    uVignetteStrength: { value: 0.48 },
-    uGrainStrength: { value: 0.012 },
+    uCA: { value: 0.0 },
+    uVignette: { value: 0.25 },
+    uFlash: { value: 0.0 },
+    uDesat: { value: 0.0 },
+    uRedTint: { value: 0.0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -223,27 +226,33 @@ export const VignetteGrainShader = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform float uTime;
-    uniform float uVignetteStrength;
-    uniform float uGrainStrength;
+    uniform float uCA;
+    uniform float uVignette;
+    uniform float uFlash;
+    uniform float uDesat;
+    uniform float uRedTint;
     varying vec2 vUv;
 
-    float rand(vec2 co) {
-      return fract(sin(dot(co, vec2(12.9898, 78.233)) + uTime * 0.37) * 43758.5453);
-    }
-
     void main() {
-      vec4 base = texture2D(tDiffuse, vUv);
-      // Gentle S-curve midtone contrast so blacks stay rich and colors pop
-      vec3 contrasted = smoothstep(0.0, 1.0, base.rgb);
-      vec3 col = mix(base.rgb, contrasted, 0.28);
+      vec2 c = vUv - 0.5;
+      float d = length(c);
+      vec2 dir = normalize(c + 0.0001);
+      float ca = uCA * d;
 
-      vec2 centered = vUv * 2.0 - 1.0;
-      float dist = length(centered * vec2(1.0, 0.85));
-      float vig = 1.0 - smoothstep(0.48, 1.32, dist) * uVignetteStrength;
+      float r = texture2D(tDiffuse, vUv + dir * ca).r;
+      float g = texture2D(tDiffuse, vUv).g;
+      float b = texture2D(tDiffuse, vUv - dir * ca).b;
+      vec3 col = vec3(r, g, b);
 
-      float grain = (rand(vUv) - 0.5) * uGrainStrength;
-      col = col * vig + vec3(grain);
-      gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+      float lum = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(col, vec3(lum), uDesat);
+      col = mix(col, col * vec3(1.25, 0.8, 0.8), uRedTint);
+
+      float vig = smoothstep(0.85, 0.2, d * (1.0 + uVignette * 2.0));
+      col *= mix(1.0, vig, 0.9);
+
+      col = mix(col, vec3(1.0), clamp(uFlash, 0.0, 1.0));
+      gl_FragColor = vec4(col, 1.0);
     }
   `,
 };

@@ -5,30 +5,31 @@ import type { ParticleSystem } from "./ParticleSystem";
 
 export type OracleMood = "IDLE" | "THINKING" | "VENOM_HIT" | "PLAYER_HIT" | "DEFEATED";
 
-interface FloatingLampUnit {
+interface LampUnit {
   group: THREE.Group;
   flameMesh: THREE.Mesh;
   flameMat: THREE.ShaderMaterial;
-  oilMat: THREE.MeshStandardMaterial;
+  emberMat: THREE.MeshStandardMaterial;
+  light: THREE.PointLight | null;
   worldTip: THREE.Vector3;
-  baseY: number;
   seed: number;
   lit: boolean;
   intensity: number;
 }
 
-function buildSculptedFaceGeometry(): THREE.PlaneGeometry {
-  const geo = new THREE.PlaneGeometry(0.56, 0.64, 32, 32);
+function buildMonumentalIfeMaskGeometry(): THREE.PlaneGeometry {
+  // 2.4m tall monumental sculpted Ife bronze mask relief
+  const geo = new THREE.PlaneGeometry(1.85, 2.35, 40, 40);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
-    const nx = x / 0.28;
-    const ny = y / 0.32;
+    const nx = x / 0.925;
+    const ny = y / 1.175;
     const r2 = nx * nx + ny * ny;
-    const dome = Math.max(0, 1 - r2 * 0.62);
-    const zCurve = Math.cos(nx * 1.12) * Math.cos(ny * 0.92) * 0.145 * dome;
-    const noseRidge = Math.exp(-nx * nx * 24) * Math.exp(-(ny + 0.05) * (ny + 0.05) * 8) * 0.036;
+    const dome = Math.max(0, 1 - r2 * 0.6);
+    const zCurve = Math.cos(nx * 1.1) * Math.cos(ny * 0.9) * 0.52 * dome;
+    const noseRidge = Math.exp(-nx * nx * 24) * Math.exp(-(ny + 0.04) * (ny + 0.04) * 8) * 0.14;
     pos.setZ(i, zCurve + noseRidge);
   }
   geo.computeVertexNormals();
@@ -36,22 +37,22 @@ function buildSculptedFaceGeometry(): THREE.PlaneGeometry {
 }
 
 /**
- * Monumental levitating Benin/Ife Ancestral Bronze Mask inside rotating gold
- * halo rings hovering above the mirror pool (reflected upside-down in water),
- * plus 6 floating terracotta Fitila lotus oil-lamp braziers drifting on the pool.
+ * Monumental 2.4m floating Ife bronze mask at (0, 2.6, -3.2) backed by a
+ * rotating 1.9m hammered-gold halo and ember underlight, plus 6 terracotta
+ * oil-lamp braziers on bronze tripods (3 player front-left, 3 Oracle back-right).
  */
 export class OracleAndCandlesRig {
   public readonly group = new THREE.Group();
 
   private readonly oracleGroup = new THREE.Group();
   private readonly maskGroup = new THREE.Group();
-  private readonly outerHalo: THREE.Group;
-  private readonly innerHalo: THREE.Group;
-  private readonly haloMat: THREE.MeshStandardMaterial;
+  private readonly haloMesh: THREE.Mesh;
+  private readonly outerRingMesh: THREE.Mesh;
   private readonly eyeMat: THREE.MeshBasicMaterial;
+  private readonly emberLight: THREE.PointLight;
 
-  private readonly playerLamps: FloatingLampUnit[] = [];
-  private readonly oracleLamps: FloatingLampUnit[] = [];
+  private readonly playerLamps: LampUnit[] = [];
+  private readonly oracleLamps: LampUnit[] = [];
   private readonly allFlameOrigins: THREE.Vector3[] = [];
 
   private mood: OracleMood = "IDLE";
@@ -64,207 +65,205 @@ export class OracleAndCandlesRig {
   private playerHp = 3;
   private oracleHp = 3;
 
-  constructor(textures: SanctumTextureLibrary, particles: ParticleSystem) {
+  constructor(textures: SanctumTextureLibrary, particles: ParticleSystem, maxLampLights = 6) {
     this.particles = particles;
-    this.group.name = "LevitatingOracleAndFloatingLamps";
+    this.group.name = "StormOracleAndLamps";
 
-    // 1. Monumental Levitating Ancestral Benin Mask hovering across the mirror pool
-    this.oracleGroup.position.set(0, 1.04, -1.62);
+    // 1. Monumental Floating Ife Bronze Mask at (0, 2.6, -3.2)
+    this.oracleGroup.position.set(0, 2.6, -3.2);
     this.group.add(this.oracleGroup);
 
-    this.haloMat = new THREE.MeshStandardMaterial({
-      color: "#F0C468",
-      map: textures.beninBronzePhoto,
-      bumpMap: textures.beninBronzePhoto,
-      bumpScale: 0.015,
-      emissive: new THREE.Color("#C67C1E"),
-      emissiveIntensity: 0.25,
-      metalness: 0.88,
-      roughness: 0.22,
+    // Ornate 1.9m radius rotating gold halo behind the mask
+    const haloMat = new THREE.MeshBasicMaterial({
+      map: textures.haloRing,
+      color: 0xd9a441,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
     });
+    this.haloMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 3.8), haloMat);
+    this.haloMesh.position.z = -0.35;
+    this.oracleGroup.add(this.haloMesh);
 
-    // Outer celestial Odù gold halo ring
-    this.outerHalo = new THREE.Group();
-    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.016, 14, 64), this.haloMat);
-    outerRing.castShadow = true;
-    this.outerHalo.add(outerRing);
-
-    // 12 radial gold sun/Odù ticks around the outer halo
-    const tickGeo = new THREE.BoxGeometry(0.014, 0.068, 0.012);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const tick = new THREE.Mesh(tickGeo, this.haloMat);
-      tick.position.set(Math.cos(a) * 0.59, Math.sin(a) * 0.59, 0);
-      tick.rotation.z = a - Math.PI / 2;
-      this.outerHalo.add(tick);
-    }
-    this.outerHalo.position.z = -0.08;
-    this.oracleGroup.add(this.outerHalo);
-
-    // Inner counter-rotating filigree gold ring
-    this.innerHalo = new THREE.Group();
-    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.009, 10, 56), this.haloMat);
-    this.innerHalo.add(innerRing);
-    this.innerHalo.position.z = -0.05;
-    this.oracleGroup.add(this.innerHalo);
+    const goldTrimMat = new THREE.MeshPhysicalMaterial({
+      map: textures.goldAlbedo,
+      normalMap: textures.goldNormal,
+      color: 0xd9a441,
+      metalness: 1.0,
+      roughness: 0.28,
+      clearcoat: 0.3,
+      envMapIntensity: 1.5,
+    });
+    this.outerRingMesh = new THREE.Mesh(new THREE.TorusGeometry(1.88, 0.045, 12, 72), goldTrimMat);
+    this.outerRingMesh.position.z = -0.32;
+    this.oracleGroup.add(this.outerRingMesh);
 
     // Sculpted Mask Core
     this.oracleGroup.add(this.maskGroup);
 
-    const backingCrest = new THREE.Mesh(
-      new THREE.SphereGeometry(0.245, 28, 22),
+    const backingSkull = new THREE.Mesh(
+      new THREE.SphereGeometry(0.84, 28, 22),
       new THREE.MeshPhysicalMaterial({
-        color: "#121318",
-        roughness: 0.28,
-        metalness: 0.25,
-        clearcoat: 0.65,
+        color: 0x0b0e14,
+        roughness: 0.35,
+        metalness: 0.3,
+        clearcoat: 0.5,
       }),
     );
-    backingCrest.scale.set(0.84, 1.08, 0.58);
-    backingCrest.position.set(0, 0.01, -0.04);
-    backingCrest.castShadow = true;
-    this.maskGroup.add(backingCrest);
+    backingSkull.scale.set(0.82, 1.12, 0.55);
+    backingSkull.position.set(0, 0.02, -0.14);
+    this.maskGroup.add(backingSkull);
 
-    const maskFaceGeo = buildSculptedFaceGeometry();
-    const maskMat = new THREE.MeshStandardMaterial({
-      map: textures.beninMask,
-      bumpMap: textures.beninMask,
-      bumpScale: 0.028,
-      roughness: 0.34,
-      metalness: 0.35,
+    const maskMat = new THREE.MeshPhysicalMaterial({
+      map: textures.maskAlbedo,
+      normalMap: textures.maskNormal,
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      color: 0xb07c44,
+      metalness: 0.85,
+      roughness: 0.36,
+      clearcoat: 0.25,
       alphaMap: textures.contactShadow,
       transparent: true,
       alphaTest: 0.06,
+      envMapIntensity: 1.35,
     });
-    const maskMesh = new THREE.Mesh(maskFaceGeo, maskMat);
-    maskMesh.position.set(0, 0.01, 0.025);
+    const maskMesh = new THREE.Mesh(buildMonumentalIfeMaskGeometry(), maskMat);
+    maskMesh.position.set(0, 0, 0.04);
     maskMesh.castShadow = true;
     this.maskGroup.add(maskMesh);
 
-    // Glowing inner eye slits aligned inside the mask sockets
-    const eyeGeo = new THREE.PlaneGeometry(0.052, 0.015);
+    // Emissive eyes inside the Ife mask sockets
+    const eyeGeo = new THREE.PlaneGeometry(0.17, 0.046);
     this.eyeMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#FFD070").multiplyScalar(1.35),
+      color: new THREE.Color(0xff9b3a).multiplyScalar(1.3),
       transparent: true,
       opacity: 0.82,
     });
     for (const side of [-1, 1]) {
       const eye = new THREE.Mesh(eyeGeo, this.eyeMat);
-      eye.position.set(side * 0.07, 0.054, 0.16);
-      eye.rotation.z = side * -0.08;
+      eye.position.set(side * 0.23, 0.17, 0.56);
+      eye.rotation.z = side * -0.07;
       this.maskGroup.add(eye);
     }
 
-    // 2. Six Floating Clay Fitila Lotus Oil-Lamp Braziers on the Mirror Pool
+    // Section 8 Ember Underlight (0xff7a2a, intensity 18, distance 9, at (0, 0.6, -2.6))
+    this.emberLight = new THREE.PointLight(0xff7a2a, 18, 9, 1.7);
+    this.emberLight.position.set(0, 0.6, -2.6);
+    this.group.add(this.emberLight);
+
+    // 2. Six Terracotta Oil-Lamp Braziers on Bronze Stands (3 Player left, 3 Oracle right)
     const playerCoords: Array<[number, number]> = [
-      [-1.08, 0.42],
-      [-0.98, 0.68],
-      [-0.82, 0.90],
+      [-2.85, 3.35],
+      [-2.42, 3.82],
+      [-1.95, 4.18],
     ];
     const oracleCoords: Array<[number, number]> = [
-      [0.82, -0.90],
-      [0.98, -0.68],
-      [1.08, -0.42],
+      [2.15, -2.55],
+      [2.65, -2.2],
+      [3.12, -1.8],
     ];
 
-    const clayMat = new THREE.MeshStandardMaterial({
-      color: "#A85232",
-      map: textures.terracottaWall,
-      bumpMap: textures.terracottaWall,
-      bumpScale: 0.01,
-      roughness: 0.78,
-      metalness: 0.05,
+    const terracottaMat = new THREE.MeshPhysicalMaterial({
+      map: textures.terracottaAlbedo,
+      color: 0xa64d2e,
+      roughness: 0.8,
+      metalness: 0.0,
     });
-    const saucerMat = new THREE.MeshPhysicalMaterial({
-      color: "#22262E",
-      roughness: 0.2,
-      metalness: 0.15,
-      clearcoat: 0.9,
+    const bronzeStandMat = new THREE.MeshPhysicalMaterial({
+      map: textures.bronzeAlbedo,
+      normalMap: textures.bronzeNormal,
+      color: 0x8c5a2b,
+      metalness: 0.9,
+      roughness: 0.38,
     });
 
-    const fitilaProfile = [
+    const bowlProfile = [
       new THREE.Vector2(0.0, 0.0),
-      new THREE.Vector2(0.044, 0.0),
-      new THREE.Vector2(0.072, 0.02),
-      new THREE.Vector2(0.078, 0.04),
-      new THREE.Vector2(0.068, 0.042),
-      new THREE.Vector2(0.058, 0.02),
-      new THREE.Vector2(0.0, 0.014),
+      new THREE.Vector2(0.11, 0.0),
+      new THREE.Vector2(0.19, 0.06),
+      new THREE.Vector2(0.21, 0.13),
+      new THREE.Vector2(0.18, 0.135),
+      new THREE.Vector2(0.15, 0.06),
+      new THREE.Vector2(0.0, 0.045),
     ];
-    const bowlGeo = new THREE.LatheGeometry(fitilaProfile, 24);
-    const saucerGeo = new THREE.CylinderGeometry(0.105, 0.088, 0.016, 16);
-    const oilGeo = new THREE.CircleGeometry(0.06, 20);
+    const bowlGeo = new THREE.LatheGeometry(bowlProfile, 24);
+    const standGeo = new THREE.CylinderGeometry(0.045, 0.12, 0.56, 12);
+    const emberGeo = new THREE.CircleGeometry(0.155, 20);
 
+    let lightBudget = maxLampLights;
     playerCoords.forEach(([x, z], idx) => {
-      const lamp = this.createFloatingLamp(x, z, idx * 1.4, bowlGeo, saucerGeo, oilGeo, clayMat, saucerMat);
+      const lamp = this.createLamp(x, z, idx * 1.4, bowlGeo, standGeo, emberGeo, terracottaMat, bronzeStandMat, lightBudget > 0);
+      lightBudget--;
       this.playerLamps.push(lamp);
       this.allFlameOrigins.push(lamp.worldTip);
     });
     oracleCoords.forEach(([x, z], idx) => {
-      const lamp = this.createFloatingLamp(x, z, idx * 1.9 + 3.7, bowlGeo, saucerGeo, oilGeo, clayMat, saucerMat);
+      const lamp = this.createLamp(x, z, idx * 1.9 + 3.7, bowlGeo, standGeo, emberGeo, terracottaMat, bronzeStandMat, lightBudget > 0);
+      lightBudget--;
       this.oracleLamps.push(lamp);
       this.allFlameOrigins.push(lamp.worldTip);
     });
   }
 
-  private createFloatingLamp(
+  private createLamp(
     x: number,
     z: number,
     seed: number,
     bowlGeo: THREE.LatheGeometry,
-    saucerGeo: THREE.CylinderGeometry,
-    oilGeo: THREE.CircleGeometry,
+    standGeo: THREE.CylinderGeometry,
+    emberGeo: THREE.CircleGeometry,
     clayMat: THREE.Material,
-    saucerMat: THREE.Material,
-  ): FloatingLampUnit {
-    const baseY = 0.008;
+    standMat: THREE.Material,
+    withLight: boolean,
+  ): LampUnit {
     const lGroup = new THREE.Group();
-    lGroup.position.set(x, baseY, z);
+    lGroup.position.set(x, 0, z);
     this.group.add(lGroup);
 
-    const saucer = new THREE.Mesh(saucerGeo, saucerMat);
-    saucer.receiveShadow = true;
-    lGroup.add(saucer);
+    const stand = new THREE.Mesh(standGeo, standMat);
+    stand.position.y = 0.28;
+    stand.castShadow = true;
+    lGroup.add(stand);
 
     const bowl = new THREE.Mesh(bowlGeo, clayMat);
-    bowl.position.y = 0.008;
+    bowl.position.y = 0.56;
     bowl.castShadow = true;
     lGroup.add(bowl);
 
-    const oilMat = new THREE.MeshStandardMaterial({
-      color: "#E07A18",
-      emissive: "#D65A00",
-      emissiveIntensity: 0.7,
-      roughness: 0.16,
-      metalness: 0.05,
+    const emberMat = new THREE.MeshStandardMaterial({
+      color: 0x3b1206,
+      emissive: 0xff7a2a,
+      emissiveIntensity: 1.2,
+      roughness: 0.4,
     });
-    const oil = new THREE.Mesh(oilGeo, oilMat);
-    oil.rotation.x = -Math.PI / 2;
-    oil.position.y = 0.036;
-    lGroup.add(oil);
+    const ember = new THREE.Mesh(emberGeo, emberMat);
+    ember.rotation.x = -Math.PI / 2;
+    ember.position.y = 0.655;
+    lGroup.add(ember);
 
-    const wick = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.004, 0.005, 0.022, 8),
-      new THREE.MeshStandardMaterial({ color: "#1A120E", roughness: 0.9 }),
-    );
-    wick.position.set(0.026, 0.044, 0);
-    wick.rotation.z = -0.3;
-    lGroup.add(wick);
-
-    const flameGeo = new THREE.ConeGeometry(0.019, 0.068, 12, 4, true);
-    flameGeo.translate(0, 0.034, 0);
+    const flameGeo = new THREE.ConeGeometry(0.068, 0.24, 12, 4, true);
+    flameGeo.translate(0, 0.12, 0);
     const flameMat = createFlameMaterial(seed);
     const flameMesh = new THREE.Mesh(flameGeo, flameMat);
-    flameMesh.position.set(0.028, 0.048, 0);
+    flameMesh.position.y = 0.67;
     lGroup.add(flameMesh);
+
+    let light: THREE.PointLight | null = null;
+    if (withLight) {
+      light = new THREE.PointLight(0xff9a4a, 2.5, 5.5, 1.8);
+      light.position.set(0, 0.85, 0);
+      lGroup.add(light);
+    }
 
     return {
       group: lGroup,
       flameMesh,
       flameMat,
-      oilMat,
-      worldTip: new THREE.Vector3(x + 0.028, baseY + 0.095, z),
-      baseY,
+      emberMat,
+      light,
+      worldTip: new THREE.Vector3(x, 0.78, z),
       seed,
       lit: true,
       intensity: 1.0,
@@ -275,6 +274,13 @@ export class OracleAndCandlesRig {
     return this.allFlameOrigins;
   }
 
+  /** Returns the world position of the lamp about to be struck for lightning targeting. */
+  public getLampStrikePosition(victim: "PLAYER" | "ORACLE", hpAfterHit: number): THREE.Vector3 {
+    const list = victim === "PLAYER" ? this.playerLamps : this.oracleLamps;
+    const idx = Math.max(0, Math.min(2, hpAfterHit));
+    return (list[idx]?.worldTip ?? new THREE.Vector3(0, 0.78, 0)).clone();
+  }
+
   public setHp(playerHp: number, oracleHp: number): void {
     this.syncLamps(this.playerLamps, playerHp, this.playerHp);
     this.syncLamps(this.oracleLamps, oracleHp, this.oracleHp);
@@ -282,11 +288,14 @@ export class OracleAndCandlesRig {
     this.oracleHp = oracleHp;
   }
 
-  private syncLamps(list: FloatingLampUnit[], nextHp: number, prevHp: number): void {
+  private syncLamps(list: LampUnit[], nextHp: number, prevHp: number): void {
     list.forEach((l, idx) => {
       const shouldBeLit = idx < nextHp;
       if (l.lit && !shouldBeLit && nextHp < prevHp) {
         this.particles.burstSmoke(l.worldTip);
+      } else if (!l.lit && shouldBeLit && nextHp > prevHp) {
+        // Antidote rekindle golden mote burst
+        this.particles.burstReveal(l.worldTip, false);
       }
       l.lit = shouldBeLit;
     });
@@ -304,67 +313,69 @@ export class OracleAndCandlesRig {
     this.handReachTarget = reach ? 1.0 : 0.0;
   }
 
-  public update(dt: number, time: number, reducedMotion: boolean): void {
+  public update(scaledDt: number, scaledTime: number, reducedMotion: boolean): void {
     if (this.moodTimer > 0 && this.mood !== "DEFEATED") {
-      this.moodTimer = Math.max(0, this.moodTimer - dt);
+      this.moodTimer = Math.max(0, this.moodTimer - scaledDt);
       if (this.moodTimer === 0) this.mood = "IDLE";
     }
 
-    const hoverY = reducedMotion ? 0 : Math.sin(time * 1.15) * 0.042;
-    this.recoil = Math.max(0, this.recoil - dt * 1.8);
-    this.handReach += (this.handReachTarget - this.handReach) * (1 - Math.exp(-4.5 * dt));
+    const hoverY = reducedMotion ? 0 : Math.sin(scaledTime * 1.1) * 0.1;
+    this.recoil = Math.max(0, this.recoil - scaledDt * 1.8);
+    this.handReach += (this.handReachTarget - this.handReach) * (1 - Math.exp(-4.5 * scaledDt));
 
-    this.oracleGroup.position.y = 1.04 + hoverY - (this.mood === "DEFEATED" ? 0.28 : 0);
-    this.oracleGroup.position.z = -1.62 + this.handReach * 0.24;
-
+    this.oracleGroup.position.y = 2.6 + hoverY - (this.mood === "DEFEATED" ? 0.65 : 0);
+    this.oracleGroup.position.z = -3.2 + this.handReach * 0.45;
     this.maskGroup.rotation.x = this.mood === "THINKING" ? 0.12 : -this.recoil * 0.34;
-    this.maskGroup.rotation.y = reducedMotion ? 0 : Math.sin(time * 0.55) * 0.06;
+    this.maskGroup.rotation.y = reducedMotion ? 0 : Math.sin(scaledTime * 0.5) * 0.06;
 
     if (!reducedMotion) {
-      this.outerHalo.rotation.z = time * (0.18 + this.handReach * 0.55);
-      this.innerHalo.rotation.z = -time * (0.28 + this.handReach * 0.75);
-      this.outerHalo.rotation.x = this.handReach * 0.28;
+      this.haloMesh.rotation.z = scaledTime * (0.18 + this.handReach * 0.45);
+      this.outerRingMesh.rotation.z = -scaledTime * (0.12 + this.handReach * 0.35);
     }
 
-    let eyeHex = "#FFD070";
-    let eyeGain = 1.25;
-    let eyeOpacity = 0.72;
-    let haloGlow = 0.25 + this.handReach * 0.55;
+    // Ember underlight flicker
+    const emberNoise = 0.88 + 0.12 * Math.sin(scaledTime * 6.3) + 0.06 * Math.cos(scaledTime * 14.1);
+    this.emberLight.intensity = (this.mood === "DEFEATED" ? 4.0 : 18.0) * emberNoise;
+
+    let eyeHex = 0xff9b3a;
+    let eyeGain = 1.3;
+    let eyeOpacity = 0.8;
     if (this.mood === "THINKING") {
-      eyeHex = "#FFF0B0";
-      eyeGain = 2.0;
-      eyeOpacity = 0.92;
-      haloGlow = 0.85;
+      eyeHex = 0xffc857;
+      eyeGain = 2.1;
+      eyeOpacity = 0.95;
     } else if (this.mood === "VENOM_HIT") {
-      eyeHex = "#00FFA3";
-      eyeGain = 2.6;
-      eyeOpacity = 0.96;
-      haloGlow = 0.12;
+      eyeHex = 0xeaf4ff;
+      eyeGain = 2.8;
+      eyeOpacity = 1.0;
     } else if (this.mood === "PLAYER_HIT") {
-      eyeHex = "#FF2A3B";
-      eyeGain = 2.2;
-      eyeOpacity = 0.92;
+      eyeHex = 0xc4161c;
+      eyeGain = 2.4;
+      eyeOpacity = 0.95;
     } else if (this.mood === "DEFEATED") {
-      eyeHex = "#2A1E18";
+      eyeHex = 0x2a1814;
       eyeGain = 0.2;
-      eyeOpacity = 0.12;
-      haloGlow = 0.04;
+      eyeOpacity = 0.15;
     }
-    this.eyeMat.color.set(eyeHex).multiplyScalar(eyeGain);
+    this.eyeMat.color.setHex(eyeHex).multiplyScalar(eyeGain);
     this.eyeMat.opacity = eyeOpacity;
-    this.haloMat.emissiveIntensity = haloGlow;
 
-    const updateLamp = (l: FloatingLampUnit) => {
+    const updateLamp = (l: LampUnit) => {
       const target = l.lit ? 1.0 : 0.0;
-      l.intensity += (target - l.intensity) * (1 - Math.exp(-10 * dt));
+      l.intensity += (target - l.intensity) * (1 - Math.exp(-8.0 * scaledDt));
       l.flameMesh.visible = l.intensity > 0.02;
-      l.flameMat.uniforms.uTime.value = reducedMotion ? 0 : time;
+      l.flameMesh.scale.set(
+        0.85 + 0.15 * l.intensity,
+        Math.max(0.01, l.intensity * (1.0 + Math.sin(scaledTime * 9.3 + l.seed) * 0.12)),
+        0.85 + 0.15 * l.intensity,
+      );
+      l.flameMat.uniforms.uTime.value = reducedMotion ? 0 : scaledTime;
       l.flameMat.uniforms.uIntensity.value = l.intensity;
-      l.oilMat.emissiveIntensity = 0.7 * l.intensity;
+      l.emberMat.emissiveIntensity = l.lit ? 1.2 : 0.18;
 
-      if (!reducedMotion) {
-        l.group.position.y = l.baseY + Math.sin(time * 1.65 + l.seed) * 0.005;
-        l.group.rotation.z = Math.sin(time * 1.2 + l.seed) * 0.025;
+      if (l.light) {
+        const flicker = 0.8 + 0.4 * (0.5 + 0.5 * Math.sin(scaledTime * 8.1 + l.seed * 3.1));
+        l.light.intensity = 2.5 * l.intensity * flicker;
       }
     };
     this.playerLamps.forEach(updateLamp);
@@ -373,6 +384,5 @@ export class OracleAndCandlesRig {
 
   public dispose(): void {
     this.eyeMat.dispose();
-    this.haloMat.dispose();
   }
 }

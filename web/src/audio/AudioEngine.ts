@@ -3,6 +3,7 @@ const MUTE_KEY = "odus_chalice_muted_v1";
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
   private droneStarted = false;
   private muted: boolean;
   private heartbeatTimer: number | null = null;
@@ -60,6 +61,73 @@ export class AudioEngine {
       osc.connect(filter);
       osc.start();
     }
+
+    // Looping storm rain bed (filtered white noise)
+    const sampleRate = this.ctx.sampleRate;
+    const len = sampleRate * 2;
+    const rainBuf = this.ctx.createBuffer(1, len, sampleRate);
+    const ch = rainBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      ch[i] = (Math.random() * 2 - 1) * 0.5;
+    }
+    const rainSrc = this.ctx.createBufferSource();
+    rainSrc.buffer = rainBuf;
+    rainSrc.loop = true;
+
+    const rainBand = this.ctx.createBiquadFilter();
+    rainBand.type = "bandpass";
+    rainBand.frequency.value = 1150;
+    rainBand.Q.value = 0.7;
+
+    this.rainGain = this.ctx.createGain();
+    this.rainGain.gain.value = 0.055;
+    rainSrc.connect(rainBand);
+    rainBand.connect(this.rainGain);
+    this.rainGain.connect(this.masterGain);
+    rainSrc.start();
+  }
+
+  /** Section 18: Layered thunder crack + low rumble delayed 120 to 400 ms after lightning strike. */
+  public playThunder(delayMs = 160): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    window.setTimeout(() => {
+      if (!this.ctx || !this.masterGain || this.muted) return;
+      const now = this.ctx.currentTime;
+      const sampleRate = this.ctx.sampleRate;
+      const dur = 1.6;
+      const buf = this.ctx.createBuffer(1, Math.floor(sampleRate * dur), sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) {
+        const t = i / d.length;
+        const env = Math.pow(1 - t, 1.8) * (0.65 + 0.35 * Math.sin(t * 24));
+        d[i] = (Math.random() * 2 - 1) * env;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+
+      const low = this.ctx.createBiquadFilter();
+      low.type = "lowpass";
+      low.frequency.setValueAtTime(900, now);
+      low.frequency.exponentialRampToValueAtTime(95, now + 1.3);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.45, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      src.connect(low);
+      low.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+    }, delayMs);
+  }
+
+  /** Section 18: Ducks rain volume for ~800ms during Nectar warm relief. */
+  public duckRainForNectar(): void {
+    if (!this.ctx || !this.rainGain) return;
+    const now = this.ctx.currentTime;
+    this.rainGain.gain.cancelScheduledValues(now);
+    this.rainGain.gain.setTargetAtTime(0.012, now, 0.08);
+    this.rainGain.gain.setTargetAtTime(0.055, now + 0.85, 0.25);
   }
 
   public playHoverChime(): void {

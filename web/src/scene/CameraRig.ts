@@ -14,53 +14,65 @@ export type CameraPreset =
 interface PresetCoords {
   pos: THREE.Vector3;
   look: THREE.Vector3;
+  fov: number;
   lambda: number;
 }
 
+// Section 6 & 13: Camera at (0, 1.9, 6.2) looking at (0, 1.6, 0), FOV 38 deg,
+// pushing in to z = 4.1 & FOV 30 during slow-motion Drink/Offer beats.
 const PRESETS: Record<CameraPreset, PresetCoords> = {
   TITLE_SANCTUARY: {
-    pos: new THREE.Vector3(0.58, 1.18, 2.65),
-    look: new THREE.Vector3(0.0, 0.56, -0.45),
+    pos: new THREE.Vector3(0.45, 2.05, 6.65),
+    look: new THREE.Vector3(0.0, 1.65, -0.35),
+    fov: 38,
     lambda: 2.2,
   },
   TABLE_OVERVIEW: {
-    pos: new THREE.Vector3(0.0, 1.24, 2.38),
-    look: new THREE.Vector3(0.0, 0.46, -0.25),
+    pos: new THREE.Vector3(0.0, 1.9, 6.2),
+    look: new THREE.Vector3(0.0, 1.6, 0.0),
+    fov: 38,
     lambda: 4.5,
   },
   CHALICE_FOCUS: {
-    pos: new THREE.Vector3(0.0, 0.82, 1.65),
-    look: new THREE.Vector3(0.0, 0.46, 0.72),
+    pos: new THREE.Vector3(0.0, 1.82, 4.4),
+    look: new THREE.Vector3(0.0, 1.38, 2.55),
+    fov: 32,
     lambda: 5.5,
   },
   SUSPENSE_DECRYPT_ORBIT: {
-    pos: new THREE.Vector3(0.0, 0.68, 1.48),
-    look: new THREE.Vector3(0.0, 0.48, 0.72),
+    pos: new THREE.Vector3(0.0, 1.78, 4.1),
+    look: new THREE.Vector3(0.0, 1.38, 2.45),
+    fov: 30,
     lambda: 3.8,
   },
   DRINK_SELF_POV: {
-    pos: new THREE.Vector3(0.0, 0.62, 1.26),
-    look: new THREE.Vector3(0.0, 0.46, 0.72),
-    lambda: 6.5,
+    pos: new THREE.Vector3(0.0, 1.72, 3.85),
+    look: new THREE.Vector3(0.0, 1.38, 2.55),
+    fov: 30,
+    lambda: 6.0,
   },
   FORCE_ORACLE_POV: {
-    pos: new THREE.Vector3(0.0, 0.86, 1.28),
-    look: new THREE.Vector3(0.0, 1.02, -1.62),
+    pos: new THREE.Vector3(0.42, 1.95, 4.3),
+    look: new THREE.Vector3(0.0, 2.25, -2.6),
+    fov: 32,
     lambda: 4.8,
   },
   PEEK_XRAY_CLOSEUP: {
-    pos: new THREE.Vector3(-0.24, 0.72, 1.44),
-    look: new THREE.Vector3(0.0, 0.48, 0.72),
-    lambda: 6.0,
+    pos: new THREE.Vector3(-0.45, 1.85, 4.35),
+    look: new THREE.Vector3(0.0, 1.48, 2.55),
+    fov: 31,
+    lambda: 5.8,
   },
   VICTORY_ASCENT: {
-    pos: new THREE.Vector3(0.0, 1.68, 2.35),
-    look: new THREE.Vector3(0.0, 0.55, -0.65),
-    lambda: 2.4,
+    pos: new THREE.Vector3(0.0, 3.2, 6.4),
+    look: new THREE.Vector3(0.0, 2.1, -2.5),
+    fov: 38,
+    lambda: 2.2,
   },
   DEFEAT_EXTINGUISH: {
-    pos: new THREE.Vector3(0.0, 0.62, 1.95),
-    look: new THREE.Vector3(0.0, 1.02, -1.62),
+    pos: new THREE.Vector3(-1.35, 1.45, 5.2),
+    look: new THREE.Vector3(-2.4, 0.72, 3.7),
+    fov: 32,
     lambda: 2.4,
   },
 };
@@ -69,15 +81,18 @@ export class CameraRig {
   public readonly camera: THREE.PerspectiveCamera;
 
   private preset: CameraPreset = "TITLE_SANCTUARY";
-  private currentPos = PRESETS.TITLE_SANCTUARY.pos.clone();
-  private currentLook = PRESETS.TITLE_SANCTUARY.look.clone();
-  private trauma = 0;
+  private readonly currentPos = PRESETS.TITLE_SANCTUARY.pos.clone();
+  private readonly currentLook = PRESETS.TITLE_SANCTUARY.look.clone();
+  private readonly targetPosScratch = new THREE.Vector3();
+  private readonly targetLookScratch = new THREE.Vector3();
+  private currentFov = 38;
+  private shakeAmp = 0;
   private aspect = 16 / 9;
   private reducedMotion = false;
 
   constructor(aspect: number) {
     this.aspect = aspect;
-    this.camera = new THREE.PerspectiveCamera(this.computeFov(aspect), aspect, 0.08, 30);
+    this.camera = new THREE.PerspectiveCamera(this.computeFov(38), aspect, 0.1, 200);
     this.camera.position.copy(this.currentPos);
     this.camera.lookAt(this.currentLook);
   }
@@ -88,54 +103,69 @@ export class CameraRig {
 
   public setAspect(aspect: number): void {
     this.aspect = aspect;
-    this.camera.fov = this.computeFov(aspect);
+    this.camera.fov = this.computeFov(this.currentFov);
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
   }
 
-  private computeFov(aspect: number): number {
-    if (aspect >= 1.35) return 42;
-    return Math.min(52, 42 + (1.35 - aspect) * 16);
+  private computeFov(baseFov: number): number {
+    if (this.aspect >= 1.35) return baseFov;
+    return Math.min(54, baseFov + (1.35 - this.aspect) * 18);
   }
 
   public setPreset(preset: CameraPreset): void {
     this.preset = preset;
   }
 
-  public triggerShake(amount = 0.035): void {
+  /** Section 10: 0.06m for dmg 1, 0.11m for dmg 2, exponential decay over ~450ms. */
+  public triggerShake(amount = 0.06): void {
     if (this.reducedMotion) return;
-    this.trauma = Math.min(0.06, Math.max(this.trauma, amount));
+    this.shakeAmp = Math.min(0.14, Math.max(this.shakeAmp, amount));
   }
 
-  public update(dt: number, time: number): void {
+  public update(realDt: number, scaledTime: number): void {
     const cfg = PRESETS[this.preset];
-    const targetPos = cfg.pos.clone();
-    const targetLook = cfg.look.clone();
+    this.targetPosScratch.copy(cfg.pos);
+    this.targetLookScratch.copy(cfg.look);
 
     if (!this.reducedMotion) {
+      // Section 13.2: Idle tiny sway (0.03m on x & y) + gentle orbit during decrypt
+      this.targetPosScratch.x += Math.sin(scaledTime * 0.55) * 0.03;
+      this.targetPosScratch.y += Math.cos(scaledTime * 0.42) * 0.03;
       if (this.preset === "TITLE_SANCTUARY") {
-        targetPos.x += Math.sin(time * 0.35) * 0.08;
-        targetPos.y += Math.cos(time * 0.28) * 0.03;
+        this.targetPosScratch.x += Math.sin(scaledTime * 0.3) * 0.28;
       } else if (this.preset === "SUSPENSE_DECRYPT_ORBIT") {
-        targetPos.x = Math.sin(time * 0.9) * 0.18;
+        this.targetPosScratch.x += Math.sin(scaledTime * 0.85) * 0.55;
       }
     }
 
     if (this.aspect < 1.35 && this.preset === "TABLE_OVERVIEW") {
-      targetPos.z += Math.min(0.38, (1.35 - this.aspect) * 0.5);
+      this.targetPosScratch.z += Math.min(1.2, (1.35 - this.aspect) * 1.4);
     }
 
-    const damp = 1 - Math.exp(-cfg.lambda * dt);
-    this.currentPos.lerp(targetPos, damp);
-    this.currentLook.lerp(targetLook, damp);
+    const damp = 1 - Math.exp(-cfg.lambda * realDt);
+    this.currentPos.lerp(this.targetPosScratch, damp);
+    this.currentLook.lerp(this.targetLookScratch, damp);
+
+    const nextFov = this.currentFov + (cfg.fov - this.currentFov) * damp;
+    if (Math.abs(nextFov - this.currentFov) > 0.01) {
+      this.currentFov = nextFov;
+      this.camera.fov = this.computeFov(this.currentFov);
+      this.camera.updateProjectionMatrix();
+    }
 
     this.camera.position.copy(this.currentPos);
-    if (this.trauma > 0.0005) {
-      this.camera.position.x += Math.sin(time * 57) * this.trauma;
-      this.camera.position.y += Math.cos(time * 63) * this.trauma * 0.8;
-      this.trauma = Math.max(0, this.trauma - dt * 0.085);
+    if (this.shakeAmp > 0.0005) {
+      this.camera.position.x += Math.sin(scaledTime * 68) * this.shakeAmp;
+      this.camera.position.y += Math.cos(scaledTime * 74) * this.shakeAmp * 0.85;
+      this.shakeAmp *= Math.exp(-realDt / 0.16);
     }
 
     this.camera.lookAt(this.currentLook);
+
+    if (!this.reducedMotion) {
+      // Subtle 0.4-degree slow storm roll
+      this.camera.rotation.z += Math.sin(scaledTime * 0.35) * ((0.4 * Math.PI) / 180);
+    }
   }
 }

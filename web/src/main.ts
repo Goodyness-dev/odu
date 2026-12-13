@@ -34,6 +34,7 @@ const effects: EngineEffects = {
   onStateChange: (snapshot: GameSnapshot) => {
     hud.sync(snapshot);
     scene.oracle.setHp(snapshot.playerHp, snapshot.oracleHp);
+    scene.syncCandleMood(snapshot.playerHp, snapshot.oracleHp, snapshot.phase === "FINISHED");
     scene.setBloodOathActive(snapshot.doubleDamageActive);
     scene.syncInventory(snapshot.playerInventory, snapshot.phase === "PLAYER_TURN");
 
@@ -62,17 +63,19 @@ const effects: EngineEffects = {
     scene.setCameraPreset("TABLE_OVERVIEW");
   },
   onDecryptStart: (actor, targetSelf, isShatter) => {
-    scene.chalices.setDecrypting(true);
+    const slideToOracle = !isShatter && actor === "PLAYER" && !targetSelf;
+    scene.chalices.setDecrypting(true, slideToOracle);
+    scene.triggerSlowMotionBeat(0.7);
     scene.setCameraPreset(
       isShatter
         ? "CHALICE_FOCUS"
-        : actor === "PLAYER" && !targetSelf
+        : slideToOracle
           ? "FORCE_ORACLE_POV"
           : "SUSPENSE_DECRYPT_ORBIT",
     );
     audio.startDecryptHeartbeat();
   },
-  onRevealResult: (index, isVenom, isShatter, targetSelf, actor) => {
+  onRevealResult: (index, isVenom, isShatter, targetSelf, actor, damage) => {
     audio.stopDecryptHeartbeat();
     audio.playShatter();
     scene.chalices.revealChalice(index, isVenom, isShatter, targetSelf, actor === "ORACLE");
@@ -80,15 +83,21 @@ const effects: EngineEffects = {
 
     if (isVenom) {
       audio.playVenomStrike();
-      scene.flashRevealLight("#00FFA3", 2.5);
-      scene.triggerShake(0.038);
       if (!isShatter) {
         const hitOracle = (actor === "PLAYER" && !targetSelf) || (actor === "ORACLE" && targetSelf);
+        const snap = getActiveSnapshot();
+        const victimHpAfter = hitOracle ? snap.oracleHp : snap.playerHp;
+        scene.triggerVenomLightning(hitOracle ? "ORACLE" : "PLAYER", victimHpAfter, Math.max(1, damage));
+        audio.playThunder(140 + Math.floor(Math.random() * 180));
         scene.oracle.setMood(hitOracle ? "VENOM_HIT" : "PLAYER_HIT", 2.4);
+      } else {
+        scene.flashRevealLight("#C4161C", 2.8);
+        scene.triggerShake(0.05);
       }
     } else {
       audio.playNectarBlessing();
-      scene.flashRevealLight("#FFD166", 2.1);
+      audio.duckRainForNectar();
+      scene.triggerNectarRelief();
       if (!isShatter && actor === "PLAYER" && targetSelf) {
         scene.setCameraPreset("DRINK_SELF_POV");
       }
@@ -251,6 +260,13 @@ hud = new HudController(
       audio.unlock();
       const muted = audio.toggleMute();
       hud.setMuted(muted);
+    },
+    onCycleQuality: () => {
+      const order: Array<"auto" | "high" | "medium" | "low"> = ["auto", "high", "medium", "low"];
+      const curr = scene.getQualitySetting();
+      const next = order[(order.indexOf(curr) + 1) % order.length];
+      const active = scene.setQuality(next);
+      hud.setQualityLabel(next, active);
     },
     onRestoreContext: () => {
       scene.dispose();
