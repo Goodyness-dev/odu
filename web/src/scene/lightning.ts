@@ -153,7 +153,7 @@ export class StormLightningSystem {
         this.callbacks.onScreenFlash(0);
         this.light.intensity = 140 * Math.pow(1 - k, 2.2);
         this.flashIntensity = (1 - k) * 0.5;
-        this.callbacks.onBloomBoost(0.7 + 0.7 * (1 - k));
+        this.callbacks.onBloomBoost(0.28 + 0.85 * (1 - k));
         for (const child of this.boltGroup.children) {
           ((child as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.7 * (1 - k));
         }
@@ -163,7 +163,7 @@ export class StormLightningSystem {
         this.light.intensity = 0;
         this.flashIntensity = 0;
         this.callbacks.onScreenFlash(0);
-        this.callbacks.onBloomBoost(0.7);
+        this.callbacks.onBloomBoost(0.28);
       }
       return;
     }

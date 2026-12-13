@@ -91,7 +91,7 @@ export class SceneManager {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, initProfile.pixelRatioCap));
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = initProfile.shadowsEnabled;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -153,11 +153,11 @@ export class SceneManager {
       ...this.oracle.getFlameOrigins(),
     ]);
 
-    // Section 8 Storm Lighting Rig
-    const hemi = new THREE.HemisphereLight(0x0b1424, 0x05080f, 0.35);
+    // Section 8 Storm Lighting Rig (balanced cool moonlight + warm ember bounce for photoreal contrast)
+    const hemi = new THREE.HemisphereLight(0x28416b, 0x1e130c, 0.55);
     this.scene.add(hemi);
 
-    this.moonKey = new THREE.DirectionalLight(0x7fa4ff, 1.05);
+    this.moonKey = new THREE.DirectionalLight(0x9bc0ff, 1.45);
     this.moonKey.position.set(6, 10, 4);
     this.moonKey.castShadow = initProfile.shadowsEnabled;
     if (initProfile.shadowMapSize > 0) {
@@ -182,14 +182,14 @@ export class SceneManager {
     this.revealLight.position.set(0, 1.7, 2.55);
     this.scene.add(this.revealLight);
 
-    // Section 14 Post Processing Order: RenderPass -> UnrealBloomPass -> HitPass -> OutputPass
+    // Section 14 Post Processing Order: cinematic bloom threshold so gold & stone stay razor-sharp
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.cameraRig.camera));
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width * initProfile.bloomScale, height * initProfile.bloomScale),
-      0.7,
-      0.6,
-      0.82,
+      0.28,
+      0.42,
+      1.08,
     );
     this.bloomPass.enabled = initProfile.bloomEnabled;
     this.composer.addPass(this.bloomPass);

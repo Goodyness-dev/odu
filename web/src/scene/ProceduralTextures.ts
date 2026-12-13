@@ -153,35 +153,36 @@ export function createSanctumTextures(maxAnisotropy: number): SanctumTextureLibr
     return track(finalizeCanvas(c, false, anisotropy, THREE.ClampToEdgeWrapping));
   })();
 
-  // 3. Equirectangular Night Storm Sky (2048x1024 for PMREM environment lighting)
+  // 3. High-Contrast Storm Sky Equirectangular Environment (drives crisp metallic gold & wet basalt speculars)
   const skyEquirect = (() => {
     const w = 2048;
     const h = 1024;
     const [c, ctx] = makeCanvas(w, h);
 
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0.0, "#04070e");
-    grad.addColorStop(0.32, "#081020");
-    grad.addColorStop(0.49, "#11223d");
-    grad.addColorStop(0.55, "#080f1d");
-    grad.addColorStop(1.0, "#03050a");
+    grad.addColorStop(0.0, "#050914");
+    grad.addColorStop(0.28, "#0e1a30");
+    grad.addColorStop(0.47, "#1e3252");
+    grad.addColorStop(0.51, "#2a201a"); // warm subtle ember horizon bounce
+    grad.addColorStop(0.58, "#0b111c");
+    grad.addColorStop(1.0, "#04060b");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Distant storm cloud banks & cool electric-blue horizon lightning glow
+    // Sculpted storm cloud layers with high-contrast moonlit silver rims for realistic PBR reflections
     let s = 7711;
     const rand = () => {
       s = (s * 1664525 + 1013904223) >>> 0;
       return s / 4294967296;
     };
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 55; i++) {
       const cx = rand() * w;
-      const cy = h * (0.12 + rand() * 0.38);
-      const rx = 120 + rand() * 320;
-      const ry = 35 + rand() * 95;
-      const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, rx);
-      const bright = rand() > 0.78;
-      g.addColorStop(0, bright ? "rgba(130, 178, 255, 0.24)" : "rgba(22, 38, 66, 0.34)");
+      const cy = h * (0.08 + rand() * 0.4);
+      const rx = 110 + rand() * 300;
+      const ry = 28 + rand() * 82;
+      const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, rx);
+      const bright = rand() > 0.72;
+      g.addColorStop(0, bright ? "rgba(185, 215, 255, 0.36)" : "rgba(28, 46, 78, 0.38)");
       g.addColorStop(1, "rgba(5, 8, 15, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -189,12 +190,21 @@ export function createSanctumTextures(maxAnisotropy: number): SanctumTextureLibr
       ctx.fill();
     }
 
-    // Subtle moonlit break high on upper-right for crisp speculars on wet basalt & gold
-    const moonG = ctx.createRadialGradient(w * 0.72, h * 0.22, 8, w * 0.72, h * 0.22, 260);
-    moonG.addColorStop(0, "rgba(190, 218, 255, 0.65)");
-    moonG.addColorStop(0.3, "rgba(105, 148, 215, 0.22)");
+    // Crisp bright moonlit cloud break (gives hammered gold & wet basalt sharp white-blue specular glints)
+    const moonG = ctx.createRadialGradient(w * 0.74, h * 0.21, 6, w * 0.74, h * 0.21, 240);
+    moonG.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+    moonG.addColorStop(0.18, "rgba(195, 224, 255, 0.65)");
+    moonG.addColorStop(0.45, "rgba(105, 148, 215, 0.22)");
     moonG.addColorStop(1, "rgba(5, 8, 15, 0)");
     ctx.fillStyle = moonG;
+    ctx.fillRect(0, 0, w, h);
+
+    // Warm golden-amber reflection band from the altar embers/lamps (makes forged gold glow naturally!)
+    const emberRef = ctx.createRadialGradient(w * 0.28, h * 0.62, 10, w * 0.28, h * 0.62, 340);
+    emberRef.addColorStop(0, "rgba(255, 168, 86, 0.58)");
+    emberRef.addColorStop(0.45, "rgba(210, 108, 38, 0.24)");
+    emberRef.addColorStop(1, "rgba(5, 8, 15, 0)");
+    ctx.fillStyle = emberRef;
     ctx.fillRect(0, 0, w, h);
 
     const tex = finalizeCanvas(c, true, 1, THREE.ClampToEdgeWrapping);

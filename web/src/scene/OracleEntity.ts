@@ -73,31 +73,53 @@ export class OracleAndCandlesRig {
     this.oracleGroup.position.set(0, 2.6, -3.2);
     this.group.add(this.oracleGroup);
 
-    // Ornate 1.9m radius rotating gold halo behind the mask
-    const haloMat = new THREE.MeshBasicMaterial({
-      map: textures.haloRing,
-      color: 0xd9a441,
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    this.haloMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 3.8), haloMat);
-    this.haloMesh.position.z = -0.35;
-    this.oracleGroup.add(this.haloMesh);
-
+    // True 3D Sculpted Forged-Gold Concentric Benin Halo (catches real specular moonlight & ember reflections!)
     const goldTrimMat = new THREE.MeshPhysicalMaterial({
       map: textures.goldAlbedo,
       normalMap: textures.goldNormal,
+      normalScale: new THREE.Vector2(1.0, 1.0),
       color: 0xd9a441,
       metalness: 1.0,
-      roughness: 0.28,
-      clearcoat: 0.3,
-      envMapIntensity: 1.5,
+      roughness: 0.22,
+      clearcoat: 0.45,
+      envMapIntensity: 1.9,
     });
-    this.outerRingMesh = new THREE.Mesh(new THREE.TorusGeometry(1.88, 0.045, 12, 72), goldTrimMat);
-    this.outerRingMesh.position.z = -0.32;
+    const bronzeHaloMat = new THREE.MeshPhysicalMaterial({
+      map: textures.bronzeAlbedo,
+      normalMap: textures.bronzeNormal,
+      color: 0x9b6834,
+      metalness: 0.96,
+      roughness: 0.32,
+      clearcoat: 0.3,
+      envMapIntensity: 1.6,
+    });
+
+    // Inner 3D gold filigree halo assembly (stored in haloMesh slot for rotation)
+    const innerHaloGroup = new THREE.Group();
+    const innerTorus = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.032, 14, 72), goldTrimMat);
+    innerHaloGroup.add(innerTorus);
+    const spokeGeo = new THREE.CylinderGeometry(0.012, 0.016, 0.36, 8);
+    const studGeo = new THREE.OctahedronGeometry(0.055, 0);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const spoke = new THREE.Mesh(spokeGeo, bronzeHaloMat);
+      spoke.position.set(Math.cos(a) * 1.7, Math.sin(a) * 1.7, 0);
+      spoke.rotation.z = a - Math.PI / 2;
+      innerHaloGroup.add(spoke);
+
+      if (i % 2 === 0) {
+        const stud = new THREE.Mesh(studGeo, goldTrimMat);
+        stud.position.set(Math.cos(a) * 1.7, Math.sin(a) * 1.7, 0.02);
+        stud.rotation.z = a;
+        innerHaloGroup.add(stud);
+      }
+    }
+    innerHaloGroup.position.z = -0.36;
+    this.haloMesh = innerHaloGroup as unknown as THREE.Mesh;
+    this.oracleGroup.add(innerHaloGroup);
+
+    this.outerRingMesh = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.052, 16, 84), goldTrimMat);
+    this.outerRingMesh.position.z = -0.34;
     this.oracleGroup.add(this.outerRingMesh);
 
     // Sculpted Mask Core

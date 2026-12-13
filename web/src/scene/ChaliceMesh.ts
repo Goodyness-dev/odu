@@ -110,12 +110,13 @@ export class ChaliceCarouselRig {
     this.goldMat = new THREE.MeshPhysicalMaterial({
       map: textures.goldAlbedo,
       normalMap: textures.goldNormal,
-      normalScale: new THREE.Vector2(0.8, 0.8),
-      color: 0xd9a441,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      color: 0xe3b14d,
       metalness: 1.0,
-      roughness: 0.28,
-      clearcoat: 0.3,
-      envMapIntensity: 1.6,
+      roughness: 0.22,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 1.95,
     });
 
     this.bronzeMat = new THREE.MeshPhysicalMaterial({
@@ -160,6 +161,15 @@ export class ChaliceCarouselRig {
       ped.castShadow = true;
       ped.receiveShadow = true;
       pedestalGroup.add(ped);
+
+      // Stepped carved bronze base collar grounding each basalt pedestal into the wet stone floor
+      const baseCollar = new THREE.Mesh(
+        new THREE.CylinderGeometry(PEDESTAL_RADIUS + 0.06, PEDESTAL_RADIUS + 0.1, 0.08, 24),
+        this.bronzeMat,
+      );
+      baseCollar.position.y = 0.04;
+      baseCollar.receiveShadow = true;
+      pedestalGroup.add(baseCollar);
 
       const bevelCap = new THREE.Mesh(this.sharedCapGeo, this.bronzeMat);
       bevelCap.position.y = PEDESTAL_HEIGHT + 0.02;

@@ -36,8 +36,8 @@ export class StormRainSystem {
     this.clearMeshes();
     this.currentRainCount = rainCount;
 
-    // 1. Single-draw-call InstancedBufferGeometry rain streaks
-    const baseQuad = new THREE.PlaneGeometry(0.014, 0.72);
+    // 1. Single-draw-call InstancedBufferGeometry rain streaks (fine, cinematic storm rain)
+    const baseQuad = new THREE.PlaneGeometry(0.0085, 0.88);
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = baseQuad.index;
     geo.attributes.position = baseQuad.attributes.position;
@@ -102,8 +102,8 @@ export class StormRainSystem {
 
         void main() {
           vec4 s = texture2D(uMap, vUv);
-          vec3 tint = mix(vec3(0.74, 0.84, 1.0), vec3(0.95, 0.98, 1.0), uFlash);
-          float a = s.a * vAlpha * (0.28 + uFlash * 0.45) * mix(0.45, 1.0, uCalm);
+          vec3 tint = mix(vec3(0.72, 0.84, 1.0), vec3(0.95, 0.98, 1.0), uFlash);
+          float a = s.a * vAlpha * (0.16 + uFlash * 0.55) * mix(0.45, 1.0, uCalm);
           if (a < 0.01) discard;
           gl_FragColor = vec4(tint * a, a);
         }
