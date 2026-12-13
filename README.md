@@ -9,7 +9,7 @@
 
 ## Live Deployment (Sepolia)
 * **Sepolia Contract (`OraclesChalice.sol`):** [`0x8c46e29D3bFbb876878D3CD9605E3D68be81c7c3`](https://sepolia.etherscan.io/address/0x8c46e29D3bFbb876878D3CD9605E3D68be81c7c3)
-* **Live Hosted Frontend:** *Pending Vercel deployment (`web/`)*
+* **Live Hosted Frontend:** [https://web-phi-wine-29.vercel.app](https://web-phi-wine-29.vercel.app)
 
 ---
 

@@ -6,9 +6,9 @@
 ---
 
 ## 1. Mandatory Deliverables Checklist
-- [ ] **Smart Contract Deployed & Verified on Sepolia** (`OraclesChalice.sol` + `check-fhevm-compatibility`)
-- [ ] **Live Frontend URL** (Vercel/Netlify pointing to Sepolia contract)
-- [ ] **Public GitHub Repo** with full [README.md](file:///c:/Users/DELL/Documents/bombingggg/oracles-chalice/README.md) (player + developer docs)
+- [x] **Smart Contract Deployed & Verified on Sepolia** (`OraclesChalice.sol` + `check-fhevm-compatibility`)
+- [x] **Live Frontend URL** ([https://web-phi-wine-29.vercel.app](https://web-phi-wine-29.vercel.app) pointing to Sepolia contract)
+- [x] **Public GitHub Repo** with full [README.md](../README.md) (player + developer docs)
 - [ ] **3-Minute Pitch Video** (**MUST be a real human speaking/presenting** — AI voices or AI-generated avatars/videos are strictly disqualified)
 - [ ] **Public X (Twitter) Post** introducing the project + gameplay clip/screenshots
 
@@ -49,7 +49,7 @@ Keep your real voice natural and confident. Record `1920x1080` screen capture (O
 >
 > Private `FHE.allow` X-ray peeks. Suspenseful KMS reveals.
 >
-> Play live: [YOUR_VERCEL_URL]  
+> Play live: https://web-phi-wine-29.vercel.app  
 > 🧵👇
 >
 > **Tweet 2:**  
@@ -66,5 +66,5 @@ Keep your real voice natural and confident. Record `1920x1080` screen capture (O
 > • `@zama-fhe/sdk` v3.9 (`decryptPublicValues` + EIP-712 `decryptValues`)  
 > • Three.js custom GLSL chiaroscuro sanctum, procedural Web Audio & live FHE Telemetry Drawer  
 >
-> Repo: [YOUR_GITHUB_URL]  
-> Sepolia Contract: [YOUR_ETHERSCAN_URL]
+> Repo: https://github.com/Goodyness-dev/odu  
+> Sepolia Contract: https://sepolia.etherscan.io/address/0x8c46e29D3bFbb876878D3CD9605E3D68be81c7c3#code
