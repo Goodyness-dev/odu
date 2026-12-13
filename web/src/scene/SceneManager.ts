@@ -91,26 +91,27 @@ export class SceneManager {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, initProfile.pixelRatioCap));
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = initProfile.shadowsEnabled;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x131d2b);
-    this.scene.fog = new THREE.FogExp2(0x182434, 0.016);
+    this.scene.background = new THREE.Color(0x05080f);
+    this.scene.fog = new THREE.FogExp2(0x070c16, 0.045);
 
     this.cameraRig = new CameraRig(width / height);
     this.cameraRig.setReducedMotion(this.reducedMotion);
 
     this.textures = createSanctumTextures(this.renderer.capabilities.getMaxAnisotropy());
 
-    // Storm sky PMREM environment map (drives metallic gold & wet stone reflections; 3D skyDome renders background)
+    // Section 8: Equirectangular storm sky PMREM environment map
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     pmrem.compileEquirectangularShader();
     this.envRenderTarget = pmrem.fromEquirectangular(this.textures.skyEquirect);
     this.scene.environment = this.envRenderTarget.texture;
+    this.scene.background = this.textures.skyEquirect;
     pmrem.dispose();
 
     this.particles = new ParticleSystem();
@@ -152,12 +153,12 @@ export class SceneManager {
       ...this.oracle.getFlameOrigins(),
     ]);
 
-    // Storm Sky + Warm Coal Hearth Lighting Rig (matches concept_master.jpg clarity & wet-stone contrast)
-    const hemi = new THREE.HemisphereLight(0x7ca2cc, 0x3d2514, 1.25);
+    // Section 8 Storm Lighting Rig (balanced cool moonlight + warm ember bounce for photoreal contrast)
+    const hemi = new THREE.HemisphereLight(0x28416b, 0x1e130c, 0.55);
     this.scene.add(hemi);
 
-    this.moonKey = new THREE.DirectionalLight(0xc2dcfa, 2.35);
-    this.moonKey.position.set(-5.5, 9.5, 5.0);
+    this.moonKey = new THREE.DirectionalLight(0x9bc0ff, 1.45);
+    this.moonKey.position.set(6, 10, 4);
     this.moonKey.castShadow = initProfile.shadowsEnabled;
     if (initProfile.shadowMapSize > 0) {
       this.moonKey.shadow.mapSize.set(initProfile.shadowMapSize, initProfile.shadowMapSize);

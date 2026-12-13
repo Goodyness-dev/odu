@@ -20,7 +20,7 @@ interface ChaliceUnit {
   ringMesh: THREE.Mesh;
   ringMat: THREE.ShaderMaterial;
   ringGeo: THREE.RingGeometry;
-  arcPos: THREE.Vector3;
+  baseAngle: number;
   state: ChaliceSlotVisualState;
   peekedSecret: boolean | null;
   lifted: boolean;
@@ -34,36 +34,36 @@ interface ChaliceUnit {
   shattered: boolean;
 }
 
-// Wide foot, sculpted knop stem, flaring hammered-gold bowl, rolled lip (matches concept_master.jpg!)
+// Wide foot, thin stem with 2 knop rings, flaring bowl, rolled lip (height 0.55m, rim radius 0.24m)
 const CHALICE_PROFILE: Array<[number, number]> = [
   [0.0, 0.0],
-  [0.175, 0.0],
-  [0.182, 0.025],
-  [0.125, 0.055],
-  [0.058, 0.1],
-  [0.092, 0.15],
-  [0.054, 0.195],
-  [0.085, 0.235],
-  [0.185, 0.31],
-  [0.245, 0.43],
-  [0.268, 0.54],
-  [0.256, 0.56],
-  [0.236, 0.54],
-  [0.195, 0.33],
-  [0.0, 0.28],
+  [0.165, 0.0],
+  [0.175, 0.025],
+  [0.12, 0.055],
+  [0.055, 0.095],
+  [0.088, 0.14],
+  [0.048, 0.18],
+  [0.082, 0.22],
+  [0.055, 0.26],
+  [0.155, 0.34],
+  [0.215, 0.44],
+  [0.242, 0.535],
+  [0.232, 0.55],
+  [0.212, 0.535],
+  [0.175, 0.36],
+  [0.0, 0.31],
 ];
 
-const BLOCK_HEIGHT = 0.28;
-
-// Open 136-degree foreground horseshoe arc framed 100% inside 16:9 & 16:10 viewports with zero edge cropping!
-const ARC_ANGLES = [-1.12, -0.67, -0.22, 0.22, 0.67, 1.12];
-const ARC_RX = 2.38;
-const ARC_RZ = 1.88;
-const ARC_CENTER_Z = -0.32;
+const PEDESTAL_HEIGHT = 0.9;
+const PEDESTAL_RADIUS = 0.32;
+const ARC_CENTER_Z = 0.25;
+const ARC_RADIUS_X = 2.65;
+const ARC_RADIUS_Z = 2.35;
 
 /**
- * 6 hammered-gold ritual chalices on low chiseled wet-basalt stone blocks arranged
- * in an open foreground horseshoe arc (matching concept_master.jpg — zero occlusion!).
+ * 6 identical hammered-gold ritual chalices on wet black basalt pedestals in a
+ * curved foreground arc, each crowned with a floating Odù Ifá Encrypted Cipher Ring.
+ * All 6 chalices look identical in liquid and gold; ONLY the cipher rings reveal state.
  */
 export class ChaliceCarouselRig {
   public readonly group = new THREE.Group();
@@ -72,88 +72,112 @@ export class ChaliceCarouselRig {
   private readonly peekBeamMesh: THREE.Mesh;
   private readonly peekBeamMat: THREE.ShaderMaterial;
   private readonly sharedBodyGeo: THREE.LatheGeometry;
-  private readonly sharedBlockGeo: THREE.BoxGeometry;
+  private readonly sharedPedestalGeo: THREE.CylinderGeometry;
+  private readonly sharedCapGeo: THREE.CylinderGeometry;
   private readonly sharedLiquidGeo: THREE.CircleGeometry;
   private readonly goldMat: THREE.MeshPhysicalMaterial;
   private readonly darkLiquidMat: THREE.MeshStandardMaterial;
-  private readonly basaltBlockMat: THREE.MeshPhysicalMaterial;
+  private readonly basaltMat: THREE.MeshPhysicalMaterial;
+  private readonly bronzeMat: THREE.MeshPhysicalMaterial;
 
   private activeIndex = 0;
-  private shuffleTimer = 0;
+  private orbitAngle = 0;
+  private targetOrbitAngle = 0;
+  private shuffleSpin = 0;
   private isDecrypting = false;
   private bloodOathActive = false;
   private peekBeamTimer = 0;
+  private peekBeamColor = new THREE.Color(0xffc857);
   private particles: ParticleSystem;
 
   constructor(textures: SanctumTextureLibrary, particles: ParticleSystem, radialSegments = 96) {
     this.particles = particles;
     this.group.name = "StormAltarChalices";
 
-    this.basaltBlockMat = new THREE.MeshPhysicalMaterial({
+    this.basaltMat = new THREE.MeshPhysicalMaterial({
       map: textures.basaltAlbedo,
       normalMap: textures.basaltNormal,
-      normalScale: new THREE.Vector2(1.5, 1.5),
+      normalScale: new THREE.Vector2(1.2, 1.2),
       roughnessMap: textures.basaltRoughness,
-      color: 0x343c48,
-      roughness: 0.34,
-      metalness: 0.05,
+      color: 0x262c36,
+      roughness: 0.52,
+      metalness: 0.0,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.09,
-      envMapIntensity: 1.4,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.15,
     });
 
     this.goldMat = new THREE.MeshPhysicalMaterial({
       map: textures.goldAlbedo,
       normalMap: textures.goldNormal,
-      normalScale: new THREE.Vector2(0.9, 0.9),
-      color: 0xe6b655,
-      metalness: 0.96,
-      roughness: 0.24,
-      clearcoat: 0.4,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      color: 0xe3b14d,
+      metalness: 1.0,
+      roughness: 0.22,
+      clearcoat: 0.45,
       clearcoatRoughness: 0.14,
-      envMapIntensity: 2.0,
+      envMapIntensity: 1.95,
     });
 
-    // Identical dark liquid inside all 6 cups
+    this.bronzeMat = new THREE.MeshPhysicalMaterial({
+      map: textures.bronzeAlbedo,
+      normalMap: textures.bronzeNormal,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      color: 0x8c5a2b,
+      metalness: 0.95,
+      roughness: 0.36,
+      clearcoat: 0.25,
+      envMapIntensity: 1.35,
+    });
+
+    // Identical dark ritual liquid inside every cup so cup contents NEVER leak visually
     this.darkLiquidMat = new THREE.MeshStandardMaterial({
-      color: 0x0b0f18,
-      emissive: 0x111a2c,
-      emissiveIntensity: 0.35,
-      roughness: 0.1,
-      metalness: 0.3,
+      color: 0x0b0e18,
+      emissive: 0x10182b,
+      emissiveIntensity: 0.45,
+      roughness: 0.12,
+      metalness: 0.25,
     });
 
-    // Chiseled square wet-stone plinth block (like concept_master.jpg!)
-    this.sharedBlockGeo = new THREE.BoxGeometry(0.62, BLOCK_HEIGHT, 0.62);
+    this.sharedPedestalGeo = new THREE.CylinderGeometry(PEDESTAL_RADIUS, PEDESTAL_RADIUS + 0.05, PEDESTAL_HEIGHT, 24);
+    this.sharedCapGeo = new THREE.CylinderGeometry(PEDESTAL_RADIUS - 0.02, PEDESTAL_RADIUS + 0.02, 0.06, 24);
     this.sharedBodyGeo = new THREE.LatheGeometry(
       CHALICE_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)),
       radialSegments,
     );
-    this.sharedLiquidGeo = new THREE.CircleGeometry(0.238, 32);
+    this.sharedLiquidGeo = new THREE.CircleGeometry(0.215, 32);
 
     for (let i = 0; i < 6; i++) {
-      const ang = ARC_ANGLES[i];
-      const ax = Math.sin(ang) * ARC_RX;
-      const az = ARC_CENTER_Z + Math.cos(ang) * ARC_RZ;
-      const arcPos = new THREE.Vector3(ax, 0, az);
-
+      // Spread evenly around the full circle so orbiting brings each slot cleanly to front center (theta = 0)
+      const baseAngle = (i / 6) * Math.PI * 2;
       const root = new THREE.Group();
-      root.position.copy(arcPos);
       this.group.add(root);
 
       const pedestalGroup = new THREE.Group();
       root.add(pedestalGroup);
 
-      const block = new THREE.Mesh(this.sharedBlockGeo, this.basaltBlockMat);
-      block.position.y = BLOCK_HEIGHT * 0.5;
-      // Angle each stone block slightly toward the center of the arc like real masonry
-      block.rotation.y = -ang * 0.65;
-      block.castShadow = true;
-      block.receiveShadow = true;
-      pedestalGroup.add(block);
+      const ped = new THREE.Mesh(this.sharedPedestalGeo, this.basaltMat);
+      ped.position.y = PEDESTAL_HEIGHT * 0.5;
+      ped.castShadow = true;
+      ped.receiveShadow = true;
+      pedestalGroup.add(ped);
+
+      // Stepped carved bronze base collar grounding each basalt pedestal into the wet stone floor
+      const baseCollar = new THREE.Mesh(
+        new THREE.CylinderGeometry(PEDESTAL_RADIUS + 0.06, PEDESTAL_RADIUS + 0.1, 0.08, 24),
+        this.bronzeMat,
+      );
+      baseCollar.position.y = 0.04;
+      baseCollar.receiveShadow = true;
+      pedestalGroup.add(baseCollar);
+
+      const bevelCap = new THREE.Mesh(this.sharedCapGeo, this.bronzeMat);
+      bevelCap.position.y = PEDESTAL_HEIGHT + 0.02;
+      bevelCap.receiveShadow = true;
+      pedestalGroup.add(bevelCap);
 
       const chaliceRig = new THREE.Group();
-      chaliceRig.position.y = BLOCK_HEIGHT;
+      chaliceRig.position.y = PEDESTAL_HEIGHT + 0.05;
       pedestalGroup.add(chaliceRig);
 
       const bodyMesh = new THREE.Mesh(this.sharedBodyGeo, this.goldMat);
@@ -163,16 +187,15 @@ export class ChaliceCarouselRig {
 
       const liquidMesh = new THREE.Mesh(this.sharedLiquidGeo, this.darkLiquidMat);
       liquidMesh.rotation.x = -Math.PI / 2;
-      liquidMesh.position.y = 0.495;
+      liquidMesh.position.y = 0.485;
       chaliceRig.add(liquidMesh);
 
-      // Subtle floating Odù Ifá Encrypted Cipher Ring above the chalice rim
+      // Floating Odù Ifá Encrypted Cipher Ring 0.35m above the chalice rim
       const { mesh: ringMesh, mat: ringMat, geo: ringGeo } = createCipherRingMesh(
         textures.oduAtlas,
         1.7 + i * 3.13,
       );
-      ringMesh.position.y = 0.56 + 0.24;
-      ringMesh.scale.setScalar(0.88);
+      ringMesh.position.y = 0.55 + 0.35;
       chaliceRig.add(ringMesh);
 
       this.units.push({
@@ -184,7 +207,7 @@ export class ChaliceCarouselRig {
         ringMesh,
         ringMat,
         ringGeo,
-        arcPos,
+        baseAngle,
         state: "SEALED",
         peekedSecret: null,
         lifted: false,
@@ -199,7 +222,8 @@ export class ChaliceCarouselRig {
       });
     }
 
-    const beamGeo = new THREE.CylinderGeometry(0.05, 0.22, 1.35, 24, 1, true);
+    // Vertical beam for Oracle's Eye private reveal
+    const beamGeo = new THREE.CylinderGeometry(0.05, 0.22, 1.4, 24, 1, true);
     this.peekBeamMat = createPeekBeamMaterial();
     this.peekBeamMesh = new THREE.Mesh(beamGeo, this.peekBeamMat);
     this.peekBeamMesh.visible = false;
@@ -220,12 +244,16 @@ export class ChaliceCarouselRig {
       wp.y += 0.45;
       return wp;
     }
-    return new THREE.Vector3(0, 0.85, 1.75);
+    return new THREE.Vector3(0, 1.5, ARC_CENTER_Z + ARC_RADIUS_Z);
   }
 
   public alignSlot(index: number, liftToPedestal: boolean): void {
     const clamped = Math.max(0, Math.min(5, index));
     this.activeIndex = clamped;
+    const baseTarget = -(clamped / 6) * Math.PI * 2;
+    const turns = Math.round((this.targetOrbitAngle - baseTarget) / (Math.PI * 2));
+    this.targetOrbitAngle = baseTarget + turns * Math.PI * 2;
+
     for (const u of this.units) {
       u.lifted = liftToPedestal && u.slotIndex === clamped;
       u.offerSlideTarget = 0;
@@ -257,12 +285,15 @@ export class ChaliceCarouselRig {
       u.ringMesh.visible = true;
       u.ringMat.uniforms.uKind.value = 0;
       u.ringMat.uniforms.uReveal.value = 0;
-      u.ringSpinBoost = 4.2;
+      u.ringSpinBoost = 4.0;
     }
+
     this.activeIndex = 0;
-    this.shuffleTimer = 2.0;
+    this.targetOrbitAngle += Math.PI * 2.5;
+    this.shuffleSpin = 2.2;
   }
 
+  /** Section 11.3: Oracle's Eye unscrambles ONLY the local player's front cipher ring into gold or crimson. */
   public playPrivatePeek(index: number, isVenom: boolean): void {
     const u = this.units[index];
     if (!u) return;
@@ -272,6 +303,7 @@ export class ChaliceCarouselRig {
     u.ringMat.uniforms.uKind.value = isVenom ? 2.0 : 1.0;
     u.ringSpinBoost = 3.2;
 
+    this.peekBeamColor.setHex(isVenom ? 0xc4161c : 0xffc857);
     this.peekBeamTimer = 1.1;
     this.peekBeamMesh.visible = true;
   }
@@ -331,37 +363,36 @@ export class ChaliceCarouselRig {
   }
 
   public update(scaledDt: number, scaledTime: number): void {
-    this.shuffleTimer = Math.max(0, this.shuffleTimer - scaledDt);
+    // Smooth orbital rotation around the curved arc
+    const rotLambda = this.shuffleSpin > 0.05 ? 2.2 : 5.0;
+    this.orbitAngle += (this.targetOrbitAngle - this.orbitAngle) * (1 - Math.exp(-rotLambda * scaledDt));
+    this.shuffleSpin = Math.max(0, this.shuffleSpin - scaledDt);
+
     const damp = 1 - Math.exp(-6.0 * scaledDt);
 
     for (const u of this.units) {
       const isActive = u.slotIndex === this.activeIndex;
+      const theta = u.baseAngle + this.orbitAngle;
 
-      // During round reload, chalices levitate in a sweeping wave across the arc while cipher rings scramble
-      let shuffleX = 0;
-      let shuffleZ = 0;
-      let shuffleLift = 0;
-      if (this.shuffleTimer > 0) {
-        const k = 1 - this.shuffleTimer / 2.0;
-        const env = Math.sin(k * Math.PI);
-        const phase = k * Math.PI * 2 + u.slotIndex * 1.05;
-        shuffleLift = env * (0.28 + 0.1 * Math.sin(phase));
-        shuffleX = Math.sin(phase) * 0.25 * env;
-        shuffleZ = Math.cos(phase) * 0.15 * env;
-      }
+      // Arrange on a graceful curved arc facing the camera (+Z at theta = 0)
+      const x = Math.sin(theta) * ARC_RADIUS_X;
+      const z = ARC_CENTER_Z + Math.cos(theta) * ARC_RADIUS_Z;
+      u.root.position.set(x, 0, z);
 
-      u.root.position.set(u.arcPos.x + shuffleX, 0, u.arcPos.z + shuffleZ);
+      // Elevation: +0.40m during round shuffle, +0.12m when front active, +0.20m when lifted
+      const shuffleLift = this.shuffleSpin > 0 ? Math.sin(Math.min(1, this.shuffleSpin / 2.2) * Math.PI) * 0.42 : 0;
+      const baseLift = isActive ? (u.lifted ? 0.2 : 0.12) : 0.0;
+      u.pedestalGroup.position.y += (baseLift + shuffleLift - u.pedestalGroup.position.y) * damp;
 
-      const activeLift = isActive ? (u.lifted ? 0.22 : 0.1) : 0.0;
-      u.pedestalGroup.position.y += (activeLift + shuffleLift - u.pedestalGroup.position.y) * damp;
-
+      // Offer to Rival slides chalice smoothly across the altar toward the Oracle
       u.offerSlide += (u.offerSlideTarget - u.offerSlide) * damp;
-      u.chaliceRig.position.z = -u.offerSlide * 1.4;
-      u.chaliceRig.position.y = BLOCK_HEIGHT + u.offerSlide * 0.25;
+      u.chaliceRig.position.z = -u.offerSlide * 2.2;
+      u.chaliceRig.position.y = PEDESTAL_HEIGHT + 0.05 + u.offerSlide * 0.28;
 
       u.tiltAngle += (u.tiltTarget - u.tiltAngle) * damp;
       u.chaliceRig.rotation.x = u.tiltAngle;
 
+      // Encrypted Cipher Ring updates
       u.ringSpinBoost = Math.max(0, u.ringSpinBoost - scaledDt * 2.4);
       const ringSpeed = 0.4 + u.ringSpinBoost + (this.isDecrypting && isActive ? 2.8 : 0);
       u.ringMesh.rotation.z += ringSpeed * scaledDt;
@@ -373,23 +404,26 @@ export class ChaliceCarouselRig {
       u.ringMat.uniforms.uOath.value = this.bloodOathActive && isActive ? 1.0 : 0.0;
     }
 
+    // Vertical beam flash on Oracle's Eye private reveal
     if (this.peekBeamTimer > 0) {
       this.peekBeamTimer = Math.max(0, this.peekBeamTimer - scaledDt);
       const activePos = this.getActivePedestalWorldPos();
       this.peekBeamMesh.position.set(activePos.x, activePos.y + 0.45, activePos.z);
       this.peekBeamMat.uniforms.uTime.value = scaledTime;
-      this.peekBeamMat.uniforms.uOpacity.value = Math.sin((this.peekBeamTimer / 1.1) * Math.PI) * 0.85;
+      this.peekBeamMat.uniforms.uOpacity.value = Math.sin((this.peekBeamTimer / 1.1) * Math.PI) * 0.9;
       if (this.peekBeamTimer === 0) this.peekBeamMesh.visible = false;
     }
   }
 
   public dispose(): void {
     this.sharedBodyGeo.dispose();
-    this.sharedBlockGeo.dispose();
+    this.sharedPedestalGeo.dispose();
+    this.sharedCapGeo.dispose();
     this.sharedLiquidGeo.dispose();
     this.goldMat.dispose();
     this.darkLiquidMat.dispose();
-    this.basaltBlockMat.dispose();
+    this.basaltMat.dispose();
+    this.bronzeMat.dispose();
     this.peekBeamMesh.geometry.dispose();
     this.peekBeamMat.dispose();
     for (const u of this.units) {

@@ -18,61 +18,61 @@ interface PresetCoords {
   lambda: number;
 }
 
-// Asymmetric Title camera frames the Oracle & altar cleanly on the open RIGHT 65% of the screen!
-// Gameplay overview matches concept_master.jpg's elevated 35mm vantage looking across all 6 chalices.
+// Section 6 & 13: Camera at (0, 1.9, 6.2) looking at (0, 1.6, 0), FOV 38 deg,
+// pushing in to z = 4.1 & FOV 30 during slow-motion Drink/Offer beats.
 const PRESETS: Record<CameraPreset, PresetCoords> = {
   TITLE_SANCTUARY: {
-    pos: new THREE.Vector3(-1.35, 2.55, 6.25),
-    look: new THREE.Vector3(-1.1, 0.86, -0.25),
+    pos: new THREE.Vector3(0.45, 2.05, 6.65),
+    look: new THREE.Vector3(0.0, 1.65, -0.35),
     fov: 38,
     lambda: 2.2,
   },
   TABLE_OVERVIEW: {
-    pos: new THREE.Vector3(0.0, 2.68, 6.35),
-    look: new THREE.Vector3(0.0, 0.78, -0.15),
+    pos: new THREE.Vector3(0.0, 1.9, 6.2),
+    look: new THREE.Vector3(0.0, 1.6, 0.0),
     fov: 38,
     lambda: 4.5,
   },
   CHALICE_FOCUS: {
-    pos: new THREE.Vector3(0.0, 1.75, 4.15),
-    look: new THREE.Vector3(0.0, 0.85, 1.45),
-    fov: 33,
+    pos: new THREE.Vector3(0.0, 1.82, 4.4),
+    look: new THREE.Vector3(0.0, 1.38, 2.55),
+    fov: 32,
     lambda: 5.5,
   },
   SUSPENSE_DECRYPT_ORBIT: {
-    pos: new THREE.Vector3(0.0, 1.68, 3.95),
-    look: new THREE.Vector3(0.0, 0.88, 1.35),
-    fov: 31,
+    pos: new THREE.Vector3(0.0, 1.78, 4.1),
+    look: new THREE.Vector3(0.0, 1.38, 2.45),
+    fov: 30,
     lambda: 3.8,
   },
   DRINK_SELF_POV: {
-    pos: new THREE.Vector3(0.0, 1.62, 3.75),
-    look: new THREE.Vector3(0.0, 0.86, 1.45),
-    fov: 31,
+    pos: new THREE.Vector3(0.0, 1.72, 3.85),
+    look: new THREE.Vector3(0.0, 1.38, 2.55),
+    fov: 30,
     lambda: 6.0,
   },
   FORCE_ORACLE_POV: {
-    pos: new THREE.Vector3(0.35, 1.95, 4.25),
-    look: new THREE.Vector3(0.0, 1.75, -1.05),
-    fov: 34,
+    pos: new THREE.Vector3(0.42, 1.95, 4.3),
+    look: new THREE.Vector3(0.0, 2.25, -2.6),
+    fov: 32,
     lambda: 4.8,
   },
   PEEK_XRAY_CLOSEUP: {
-    pos: new THREE.Vector3(-0.42, 1.72, 4.05),
-    look: new THREE.Vector3(0.0, 0.92, 1.45),
-    fov: 32,
+    pos: new THREE.Vector3(-0.45, 1.85, 4.35),
+    look: new THREE.Vector3(0.0, 1.48, 2.55),
+    fov: 31,
     lambda: 5.8,
   },
   VICTORY_ASCENT: {
-    pos: new THREE.Vector3(0.0, 3.15, 5.9),
-    look: new THREE.Vector3(0.0, 1.55, -1.05),
+    pos: new THREE.Vector3(0.0, 3.2, 6.4),
+    look: new THREE.Vector3(0.0, 2.1, -2.5),
     fov: 38,
     lambda: 2.2,
   },
   DEFEAT_EXTINGUISH: {
-    pos: new THREE.Vector3(-1.1, 1.55, 4.6),
-    look: new THREE.Vector3(-2.4, 0.35, 1.6),
-    fov: 33,
+    pos: new THREE.Vector3(-1.35, 1.45, 5.2),
+    look: new THREE.Vector3(-2.4, 0.72, 3.7),
+    fov: 32,
     lambda: 2.4,
   },
 };

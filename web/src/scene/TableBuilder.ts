@@ -9,209 +9,133 @@ export interface SanctumTableRig {
   update: (time: number) => void;
 }
 
+/** Creates an organic weathered volcanic cliff boulder with vertex noise (no raw primitives). */
+function buildCliffCrag(radius: number, seed: number): THREE.IcosahedronGeometry {
+  const geo = new THREE.IcosahedronGeometry(radius, 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const n =
+      Math.sin(x * 1.9 + seed) * Math.cos(y * 2.3 - seed) * 0.16 +
+      Math.sin(z * 3.1 + seed * 2) * 0.08;
+    const scale = 1 + n;
+    pos.setXYZ(i, x * scale, y * scale * 0.72, z * scale);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /**
- * Sàngó's Storm Altar — Faithful to concept_master.jpg:
- * - Open circular rain-slicked cut-stone basalt cliff platform (no black pillars or ugly low-poly triangles!)
- * - Real-time planar wet-puddle reflection blended beneath the basalt stone slabs
- * - Sunken stone fire-ring filled with 3D glowing volcanic coals, ash & drifting steam beneath the Ife Oracle
- * - Volumetric fBm storm-cloud & misty Osun river canyon sky dome
+ * Sàngó's Storm Altar (Look-Dev Realism Pass):
+ * - Real-time wet-stone planar Reflector blended underneath a rain-slicked basalt altar
+ * - Organic displaced volcanic cliff boulders framing the dropoff over the Osun River
+ * - Multi-tiered beveled bronze/basalt sanctuary steps, glowing ember hearth, and subtle volumetric storm shafts
  */
 export function buildSanctuaryAndTable(textures: SanctumTextureLibrary): SanctumTableRig {
   const group = new THREE.Group();
   group.name = "SangosStormAltar";
 
-  // 1. Atmospheric fBm Storm Clouds & Misty Osun River Gorge Sky Dome (matches concept_master.jpg)
-  const skyDomeMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: {
-      uTime: { value: 0 },
-    },
-    vertexShader: /* glsl */ `
-      varying vec3 vDir;
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vDir = normalize(wp.xyz);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      varying vec3 vDir;
-
-      float hash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-      }
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(
-          mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-          f.y
-        );
-      }
-      float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        for (int i = 0; i < 5; i++) {
-          v += a * noise(p);
-          p *= 2.03;
-          a *= 0.5;
-        }
-        return v;
-      }
-
-      void main() {
-        vec3 d = normalize(vDir);
-        float y = d.y;
-
-        // Stormy slate-blue cloud canopy above, misty cliff canyon & winding river glow near horizon
-        vec3 zenith = vec3(0.07, 0.11, 0.17);
-        vec3 midSky = vec3(0.16, 0.24, 0.34);
-        vec3 mistHorizon = vec3(0.24, 0.33, 0.43);
-        vec3 gorgeDark = vec3(0.05, 0.08, 0.12);
-
-        vec2 cloudUv = d.xz / (max(y, 0.08) + 0.35) * 1.4 + vec2(uTime * 0.012, uTime * 0.006);
-        float clouds = fbm(cloudUv * 2.2);
-        float cloudDetail = fbm(cloudUv * 5.5 - uTime * 0.02);
-
-        vec3 sky = mix(mistHorizon, midSky, smoothstep(-0.02, 0.35, y));
-        sky = mix(sky, zenith, smoothstep(0.32, 0.88, y));
-
-        // Dramatic silver-blue storm cloud breaks (upper left like concept_master.jpg)
-        vec3 breakDir = normalize(vec3(-0.45, 0.32, -0.82));
-        float breakGlow = pow(max(dot(d, breakDir), 0.0), 6.0);
-        sky += vec3(0.32, 0.44, 0.58) * breakGlow * (0.55 + 0.45 * clouds);
-        sky = mix(sky * 0.72, sky * 1.24, smoothstep(0.28, 0.75, clouds * 0.7 + cloudDetail * 0.3));
-
-        // Layered distant misty canyon silhouettes & winding river reflection below horizon (y < 0.06)
-        float angle = atan(d.x, -d.z);
-        float ridge1 = 0.045 + 0.035 * fbm(vec2(angle * 3.5, 1.2));
-        float ridge2 = 0.012 + 0.028 * fbm(vec2(angle * 6.0 + 4.1, 2.7));
-
-        if (y < ridge1) {
-          vec3 farCliff = mix(vec3(0.11, 0.16, 0.22), mistHorizon, 0.48);
-          sky = mix(sky, farCliff, smoothstep(ridge1, ridge1 - 0.015, y));
-        }
-        if (y < ridge2) {
-          vec3 nearCliff = mix(gorgeDark, mistHorizon, 0.22);
-          // Subtle winding Osun river sheen down the left-center gorge
-          float riverMask = exp(-pow((angle + 0.42) * 4.2 + sin(y * 28.0) * 0.35, 2.0)) * smoothstep(0.0, -0.18, y);
-          vec3 riverCol = vec3(0.24, 0.35, 0.46) * (0.75 + 0.25 * cloudDetail);
-          sky = mix(sky, mix(nearCliff, riverCol, riverMask * 0.75), smoothstep(ridge2, ridge2 - 0.015, y));
-        }
-
-        // Soft canyon mist band hugging the horizon
-        float mistBand = exp(-pow((y + 0.015) * 14.0, 2.0)) * (0.42 + 0.25 * clouds);
-        sky = mix(sky, vec3(0.30, 0.39, 0.49), mistBand * 0.55);
-
-        gl_FragColor = vec4(sky, 1.0);
-      }
-    `,
-  });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(95, 40, 28), skyDomeMat);
-  group.add(skyDome);
-
-  // Materials
   const basaltMat = new THREE.MeshPhysicalMaterial({
-    map: textures.basaltAlbedo,
-    normalMap: textures.basaltNormal,
-    normalScale: new THREE.Vector2(1.5, 1.5),
-    roughnessMap: textures.basaltRoughness,
-    color: 0x46505e,
-    roughness: 0.38,
-    metalness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.1,
-    envMapIntensity: 1.45,
-  });
-
-  const wetFloorMat = new THREE.MeshPhysicalMaterial({
     map: textures.basaltAlbedo,
     normalMap: textures.basaltNormal,
     normalScale: new THREE.Vector2(1.4, 1.4),
     roughnessMap: textures.basaltRoughness,
-    color: 0x3b4452,
-    roughness: 0.26,
+    color: 0x2a313d,
+    roughness: 0.42,
+    metalness: 0.04,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.09,
+    envMapIntensity: 1.35,
+  });
+
+  // Semi-transparent wet basalt surface layered over the real-time planar Reflector so puddles reflect the scene!
+  const wetFloorMat = new THREE.MeshPhysicalMaterial({
+    map: textures.basaltAlbedo,
+    normalMap: textures.basaltNormal,
+    normalScale: new THREE.Vector2(1.3, 1.3),
+    roughnessMap: textures.basaltRoughness,
+    color: 0x242a34,
+    roughness: 0.32,
     metalness: 0.06,
     clearcoat: 1.0,
     clearcoatRoughness: 0.06,
     transparent: true,
-    opacity: 0.78,
-    envMapIntensity: 1.55,
+    opacity: 0.76,
+    envMapIntensity: 1.45,
   });
 
-  const stoneRimMat = new THREE.MeshPhysicalMaterial({
-    map: textures.basaltAlbedo,
-    normalMap: textures.basaltNormal,
-    normalScale: new THREE.Vector2(1.3, 1.3),
-    color: 0x4f5866,
-    roughness: 0.46,
-    metalness: 0.05,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.14,
-    envMapIntensity: 1.25,
+  const bronzeMat = new THREE.MeshPhysicalMaterial({
+    map: textures.bronzeAlbedo,
+    normalMap: textures.bronzeNormal,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    color: 0x9b6834,
+    metalness: 0.94,
+    roughness: 0.3,
+    clearcoat: 0.35,
+    envMapIntensity: 1.75,
   });
 
-  // 2. Circular Wet Cut-Stone Cliff Altar Platform (radius 5.4m, compact & tactile like concept_master.jpg)
-  const platformRadius = 5.4;
-  const reflector = new Reflector(new THREE.CircleGeometry(platformRadius - 0.05, 64), {
+  // 1. Real-Time Planar Wet-Stone Reflection Layer at y = -0.004
+  const reflector = new Reflector(new THREE.CircleGeometry(8.95, 64), {
     clipBias: 0.003,
     textureWidth: Math.min(768, window.innerWidth),
     textureHeight: Math.min(768, window.innerHeight),
-    color: 0x62748a,
+    color: 0x5c6d84,
   });
   reflector.rotation.x = -Math.PI / 2;
   reflector.position.y = -0.004;
   group.add(reflector);
 
-  const wetTopDisc = new THREE.Mesh(new THREE.CircleGeometry(platformRadius, 72), wetFloorMat);
+  // Rain-slicked basalt top disc blended over the reflector (real wet reflections + stone grain!)
+  const wetTopDisc = new THREE.Mesh(new THREE.CircleGeometry(8.98, 72), wetFloorMat);
   wetTopDisc.rotation.x = -Math.PI / 2;
   wetTopDisc.position.y = 0.0;
   wetTopDisc.receiveShadow = true;
   group.add(wetTopDisc);
 
-  // Chiseled multi-step stone cliff curb around the circular altar edge
-  const altarCurb = new THREE.Mesh(
-    new THREE.CylinderGeometry(platformRadius + 0.04, platformRadius + 0.25, 0.55, 64),
-    basaltMat,
-  );
-  altarCurb.position.y = -0.28;
-  altarCurb.receiveShadow = true;
-  group.add(altarCurb);
+  // Solid basalt cliff foundation skirt below the top surface
+  const altarBase = new THREE.Mesh(new THREE.CylinderGeometry(9.05, 9.6, 0.9, 72, 1, true), basaltMat);
+  altarBase.position.y = -0.45;
+  group.add(altarBase);
 
-  const lowerCliff = new THREE.Mesh(
-    new THREE.CylinderGeometry(platformRadius + 0.22, platformRadius + 0.9, 1.6, 48),
-    stoneRimMat,
-  );
-  lowerCliff.position.y = -1.3;
-  group.add(lowerCliff);
+  // Multi-tiered beveled Benin bronze perimeter curbing
+  const outerRim = new THREE.Mesh(new THREE.TorusGeometry(9.0, 0.14, 16, 96), bronzeMat);
+  outerRim.rotation.x = Math.PI / 2;
+  outerRim.position.y = 0.05;
+  group.add(outerRim);
 
-  // 3. Center-Back Raised Stone Fire-Ring & 3D Glowing Volcanic Coals (matches concept_master.jpg!)
-  const pitZ = -1.05;
-  const pitOuterR = 1.68;
-  const pitInnerR = 1.44;
+  const innerRim = new THREE.Mesh(new THREE.TorusGeometry(3.55, 0.045, 12, 72), bronzeMat);
+  innerRim.rotation.x = Math.PI / 2;
+  innerRim.position.set(0, 0.018, 0.8);
+  group.add(innerRim);
 
-  // Carved wet-stone fire pit curb ring (hollow cylinder via LatheGeometry)
-  const curbProfile = [
-    new THREE.Vector2(pitInnerR, 0.0),
-    new THREE.Vector2(pitOuterR + 0.08, 0.0),
-    new THREE.Vector2(pitOuterR + 0.04, 0.22),
-    new THREE.Vector2(pitOuterR - 0.02, 0.26),
-    new THREE.Vector2(pitInnerR + 0.02, 0.26),
-    new THREE.Vector2(pitInnerR, 0.22),
-    new THREE.Vector2(pitInnerR, 0.02),
+  const innerRim2 = new THREE.Mesh(new THREE.TorusGeometry(3.75, 0.02, 10, 72), bronzeMat);
+  innerRim2.rotation.x = Math.PI / 2;
+  innerRim2.position.set(0, 0.012, 0.8);
+  group.add(innerRim2);
+
+  // 2. Organic Displaced Volcanic Cliff Boulders Around the Edge (breaks up flat cylinder silhouette)
+  const cragSpecs: Array<[number, number, number, number, number]> = [
+    [-8.6, -0.4, -3.2, 2.2, 1.1],
+    [-6.8, -0.6, -6.5, 2.6, 2.3],
+    [6.8, -0.5, -6.5, 2.5, 3.7],
+    [8.6, -0.4, -3.2, 2.3, 4.9],
+    [-9.2, -0.5, 1.8, 2.0, 6.1],
+    [9.2, -0.5, 1.8, 2.1, 7.4],
+    [0.0, -1.2, -9.8, 3.6, 8.8],
   ];
-  const pitCurb = new THREE.Mesh(new THREE.LatheGeometry(curbProfile, 56), stoneRimMat);
-  pitCurb.position.set(0, 0, pitZ);
-  pitCurb.castShadow = true;
-  pitCurb.receiveShadow = true;
-  group.add(pitCurb);
+  for (const [cx, cy, cz, cr, seed] of cragSpecs) {
+    const crag = new THREE.Mesh(buildCliffCrag(cr, seed), basaltMat);
+    crag.position.set(cx, cy, cz);
+    crag.receiveShadow = true;
+    crag.castShadow = true;
+    group.add(crag);
+  }
 
-  // Procedural glowing lava-crack ember bed shader inside the fire-ring (NO flat orange circle!)
-  const emberBedMat = new THREE.ShaderMaterial({
+  // Distant Osun River Plane far below the cliff (y = -30m)
+  const riverMat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 } },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -223,100 +147,137 @@ export function buildSanctuaryAndTable(textures: SanctumTextureLibrary): Sanctum
     fragmentShader: /* glsl */ `
       uniform float uTime;
       varying vec2 vUv;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p); vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-      }
       void main() {
-        vec2 p = (vUv - 0.5) * 9.0;
-        float r = length(vUv - 0.5) * 2.0;
-        float n1 = noise(p * 1.4 + uTime * 0.15);
-        float n2 = noise(p * 3.2 - uTime * 0.22);
-        float cracks = pow(clamp(n1 * 0.65 + n2 * 0.45, 0.0, 1.0), 2.2);
-        float pulse = 0.85 + 0.15 * sin(uTime * 2.8 + n1 * 6.0);
-
-        vec3 ash = vec3(0.08, 0.04, 0.03);
-        vec3 deepRed = vec3(0.72, 0.16, 0.03);
-        vec3 brightAmber = vec3(1.55, 0.68, 0.16);
-
-        vec3 col = mix(ash, deepRed, smoothstep(0.18, 0.55, cracks));
-        col = mix(col, brightAmber * pulse, smoothstep(0.52, 0.88, cracks));
-        col *= smoothstep(1.05, 0.45, r); // darker toward stone wall edge
+        vec2 p = vUv * 28.0;
+        float w = sin(p.x * 2.2 + uTime * 0.8) * cos(p.y * 1.8 - uTime * 0.6);
+        float glint = smoothstep(0.62, 1.0, w) * 0.22;
+        vec3 col = vec3(0.02, 0.05, 0.11) + vec3(0.22, 0.42, 0.72) * glint;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
-  const emberBed = new THREE.Mesh(new THREE.CircleGeometry(pitInnerR + 0.02, 48), emberBedMat);
+  const osunRiver = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), riverMat);
+  osunRiver.rotation.x = -Math.PI / 2;
+  osunRiver.position.y = -30.0;
+  group.add(osunRiver);
+
+  // 3. Stepped Basalt & Bronze Ember Hearth Beneath the Floating Oracle Mask at (0, 0, -3.2)
+  const hearthStep = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.72, 0.14, 32), basaltMat);
+  hearthStep.position.set(0, 0.07, -3.2);
+  hearthStep.receiveShadow = true;
+  group.add(hearthStep);
+
+  const emberPitRim = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.1, 14, 48), bronzeMat);
+  emberPitRim.rotation.x = Math.PI / 2;
+  emberPitRim.position.set(0, 0.15, -3.2);
+  group.add(emberPitRim);
+
+  const emberBedMat = new THREE.MeshStandardMaterial({
+    color: 0x320e04,
+    emissive: 0xff7a2a,
+    emissiveIntensity: 2.1,
+    roughness: 0.78,
+  });
+  const emberBed = new THREE.Mesh(new THREE.CircleGeometry(1.12, 32), emberBedMat);
   emberBed.rotation.x = -Math.PI / 2;
-  emberBed.position.set(0, 0.09, pitZ);
+  emberBed.position.set(0, 0.145, -3.2);
   group.add(emberBed);
 
-  // 64 smooth charred dark volcanic coal chunks (dark tops + fiery glow peeking from underneath!)
-  const coalGeo = new THREE.SphereGeometry(0.115, 10, 8);
-  const coalPos = coalGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < coalPos.count; i++) {
-    const vx = coalPos.getX(i);
-    const vy = coalPos.getY(i);
-    const vz = coalPos.getZ(i);
-    const jitter = 0.82 + 0.24 * Math.sin(vx * 22 + vy * 15 + vz * 19);
-    coalPos.setXYZ(i, vx * jitter, vy * jitter * 0.58, vz * jitter);
-  }
-  coalGeo.computeVertexNormals();
+  // 4. Four Carved Stepped Sanctuary Monoliths Framing the Horizon
+  const monolithCoords: Array<[number, number, number]> = [
+    [-6.4, -4.4, 5.4],
+    [-4.1, -6.5, 6.2],
+    [4.1, -6.5, 6.2],
+    [6.4, -4.4, 5.4],
+  ];
+  for (const [mx, mz, mh] of monolithCoords) {
+    const pGroup = new THREE.Group();
+    pGroup.position.set(mx, 0, mz);
 
-  const coalMat = new THREE.MeshStandardMaterial({
-    color: 0x030304,
-    roughness: 0.98,
-    metalness: 0.0,
-    emissive: 0x160300,
-    emissiveIntensity: 0.18,
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.82, 0.55, 8), basaltMat);
+    plinth.position.y = 0.275;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.52, mh, 12), basaltMat);
+    shaft.position.y = mh * 0.5 + 0.4;
+    shaft.castShadow = true;
+    shaft.receiveShadow = true;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.42, 0.35, 8), basaltMat);
+    cap.position.y = mh + 0.45;
+    const band1 = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.04, 10, 28), bronzeMat);
+    band1.rotation.x = Math.PI / 2;
+    band1.position.y = 1.4;
+    const band2 = band1.clone();
+    band2.scale.setScalar(0.92);
+    band2.position.y = mh * 0.74;
+
+    pGroup.add(plinth, shaft, cap, band1, band2);
+    group.add(pGroup);
+  }
+
+  // 5. Sculpted Beveled Foreground Stone & Bronze Altar Ledge + Indigo Aso-Oke Cloth
+  const ledgeBase = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.68, 0.48, 8), basaltMat);
+  ledgeBase.scale.set(1.0, 1.0, 0.34);
+  ledgeBase.position.set(0, 0.24, 4.4);
+  ledgeBase.castShadow = true;
+  ledgeBase.receiveShadow = true;
+  group.add(ledgeBase);
+
+  const ledgeTop = new THREE.Mesh(new THREE.CylinderGeometry(1.58, 1.54, 0.08, 8), bronzeMat);
+  ledgeTop.scale.set(1.0, 1.0, 0.35);
+  ledgeTop.position.set(0, 0.51, 4.4);
+  ledgeTop.receiveShadow = true;
+  group.add(ledgeTop);
+
+  const clothMat = new THREE.MeshStandardMaterial({
+    color: 0x3f5482,
+    map: textures.asoOkeCloth,
+    bumpMap: textures.asoOkeCloth,
+    bumpScale: 0.012,
+    roughness: 0.9,
+    metalness: 0.04,
   });
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 0.82), clothMat);
+  cloth.rotation.x = -Math.PI / 2;
+  cloth.position.set(0, 0.556, 4.4);
+  cloth.receiveShadow = true;
+  group.add(cloth);
 
-  const coalsMesh = new THREE.InstancedMesh(coalGeo, coalMat, 64);
-  const dummy = new THREE.Object3D();
-  let s = 4201;
-  const rand = () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-  for (let i = 0; i < 64; i++) {
-    const rad = Math.sqrt(rand()) * (pitInnerR - 0.16);
-    const ang = rand() * Math.PI * 2;
-    const sc = 0.65 + rand() * 0.85;
-    dummy.position.set(Math.cos(ang) * rad, 0.105 + (1 - rad / pitInnerR) * 0.045, pitZ + Math.sin(ang) * rad);
-    dummy.rotation.set(rand() * 3, rand() * 3, rand() * 3);
-    dummy.scale.set(sc * 1.15, sc * 0.72, sc);
-    dummy.updateMatrix();
-    coalsMesh.setMatrixAt(i, dummy.matrix);
-  }
-  coalsMesh.castShadow = true;
-  coalsMesh.receiveShadow = true;
-  group.add(coalsMesh);
+  // 6. Subtle Volumetric Storm Moonlight Shaft Descending onto the Active Altar
+  const shaftMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        vViewDir = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        float edge = pow(abs(dot(vNormal, vViewDir)), 1.6);
+        float vertical = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
+        float a = edge * vertical * 0.048;
+        gl_FragColor = vec4(vec3(0.55, 0.72, 1.0) * a, a);
+      }
+    `,
+  });
+  const moonShaft = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 3.4, 13.5, 28, 1, true), shaftMat);
+  moonShaft.position.set(0.8, 6.2, 1.2);
+  moonShaft.rotation.z = 0.24;
+  group.add(moonShaft);
 
-  // Soft drifting heat-steam billboards rising out of the coals under the floating Ife head
-  const steamSprites: Array<{ sprite: THREE.Sprite; baseX: number; baseZ: number; phase: number }> = [];
-  for (let i = 0; i < 7; i++) {
-    const smat = new THREE.SpriteMaterial({
-      map: textures.steamPuff,
-      color: 0xffb478,
-      transparent: true,
-      opacity: 0.16,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const sp = new THREE.Sprite(smat);
-    const ang = (i / 7) * Math.PI * 2;
-    const bx = Math.cos(ang) * 0.75;
-    const bz = pitZ + Math.sin(ang) * 0.65;
-    sp.position.set(bx, 0.45, bz);
-    sp.scale.set(1.25, 0.9, 1);
-    group.add(sp);
-    steamSprites.push({ sprite: sp, baseX: bx, baseZ: bz, phase: i * 1.3 });
-  }
-
-  // 4. Blood Oath Crimson Water-Sheen Pulse Ring around the Fire-Pit
+  // 7. Blood Oath Crimson Perimeter Pulse Ring on the Wet Altar Floor
   const oathMat = new THREE.MeshBasicMaterial({
     color: 0xc4161c,
     transparent: true,
@@ -324,15 +285,15 @@ export function buildSanctuaryAndTable(textures: SanctumTextureLibrary): Sanctum
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const oathRing = new THREE.Mesh(new THREE.RingGeometry(pitOuterR + 0.12, pitOuterR + 0.26, 64), oathMat);
+  const oathRing = new THREE.Mesh(new THREE.RingGeometry(3.58, 3.76, 72), oathMat);
   oathRing.rotation.x = -Math.PI / 2;
-  oathRing.position.set(0, 0.015, pitZ);
+  oathRing.position.set(0, 0.025, 0.8);
   group.add(oathRing);
 
   const brazierPositions = [
-    new THREE.Vector3(0, 0.22, pitZ),
-    new THREE.Vector3(-0.65, 0.22, pitZ + 0.2),
-    new THREE.Vector3(0.65, 0.22, pitZ + 0.2),
+    new THREE.Vector3(0, 0.18, -3.2),
+    new THREE.Vector3(-0.7, 0.18, -3.0),
+    new THREE.Vector3(0.7, 0.18, -3.0),
   ];
 
   let bloodOathActive = false;
@@ -345,17 +306,9 @@ export function buildSanctuaryAndTable(textures: SanctumTextureLibrary): Sanctum
       if (!active) oathMat.opacity = 0;
     },
     update: (t: number) => {
-      skyDomeMat.uniforms.uTime.value = t;
-      emberBedMat.uniforms.uTime.value = t;
-      coalMat.emissiveIntensity = 0.18 + Math.sin(t * 3.1) * 0.06;
-
-      for (const st of steamSprites) {
-        const cycle = ((t * 0.28 + st.phase) % 1.0);
-        st.sprite.position.y = 0.28 + cycle * 0.95;
-        st.sprite.position.x = st.baseX + Math.sin(t * 0.7 + st.phase) * 0.18;
-        st.sprite.material.opacity = Math.sin(cycle * Math.PI) * 0.18;
-      }
-
+      riverMat.uniforms.uTime.value = t;
+      shaftMat.uniforms.uTime.value = t;
+      emberBedMat.emissiveIntensity = 1.85 + Math.sin(t * 3.4) * 0.3 + Math.sin(t * 7.1) * 0.14;
       if (bloodOathActive) {
         oathMat.opacity = 0.55 + Math.sin(t * 5.2) * 0.25;
       }

@@ -126,7 +126,7 @@ export class LocalPreviewEngine {
     await sleep(1850);
 
     this.state.phase = "PLAYER_TURN";
-    this.state.whisper = "Your turn: drink, offer to the Oracle, or invoke an artifact.";
+    this.state.whisper = "Your turn — drink, offer to the Oracle, or invoke a table artifact.";
     this.effects.onAlignSlot(0, false);
     this.emit();
   }
@@ -323,7 +323,7 @@ export class LocalPreviewEngine {
     } else {
       this.state.phase = "PLAYER_TURN";
       this.state.whisperTone = "default";
-      this.state.whisper = "Your turn: choose your fate.";
+      this.state.whisper = "Your turn — choose your fate.";
       this.busy = false;
       this.emit();
     }

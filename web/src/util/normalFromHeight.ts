@@ -92,10 +92,7 @@ export function buildNormalAndRoughnessFromImage(
   return { normalCanvas, roughnessCanvas: roughCanvas };
 }
 
-/**
- * Creates a full-size (512x512) linear CanvasTexture upfront so WebGL2 immutable
- * texStorage2D allocates the full 512x512 GPU texture and updates cleanly on onload!
- */
+/** Creates a placeholder linear CanvasTexture that populates via Sobel when the albedo loads. */
 export function createSobelDerivedTextures(
   albedoUrl: string,
   anisotropy: number,
@@ -104,20 +101,19 @@ export function createSobelDerivedTextures(
   strength: number,
   wetStreaks = false,
 ): { normalMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
-  const size = 512;
   const flatN = document.createElement("canvas");
-  flatN.width = size;
-  flatN.height = size;
+  flatN.width = 4;
+  flatN.height = 4;
   const nCtx = flatN.getContext("2d")!;
   nCtx.fillStyle = "#8080ff";
-  nCtx.fillRect(0, 0, size, size);
+  nCtx.fillRect(0, 0, 4, 4);
 
   const flatR = document.createElement("canvas");
-  flatR.width = size;
-  flatR.height = size;
+  flatR.width = 4;
+  flatR.height = 4;
   const rCtx = flatR.getContext("2d")!;
   rCtx.fillStyle = "#707070";
-  rCtx.fillRect(0, 0, size, size);
+  rCtx.fillRect(0, 0, 4, 4);
 
   const normalMap = new THREE.CanvasTexture(flatN);
   const roughnessMap = new THREE.CanvasTexture(flatR);
@@ -135,15 +131,12 @@ export function createSobelDerivedTextures(
     const { normalCanvas, roughnessCanvas } = buildNormalAndRoughnessFromImage(
       img,
       strength,
-      size,
+      512,
       wetStreaks,
     );
-    nCtx.clearRect(0, 0, size, size);
-    nCtx.drawImage(normalCanvas, 0, 0);
+    normalMap.image = normalCanvas;
     normalMap.needsUpdate = true;
-
-    rCtx.clearRect(0, 0, size, size);
-    rCtx.drawImage(roughnessCanvas, 0, 0);
+    roughnessMap.image = roughnessCanvas;
     roughnessMap.needsUpdate = true;
   };
   img.src = albedoUrl;
