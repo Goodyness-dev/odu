@@ -13,6 +13,11 @@
 
 ---
 
+## Disclaimer
+> This project is not audited, endorsed or operated by Zama. Use at your own risk.
+
+---
+
 ## Why This Game Is Impossible Without FHE
 
 Public blockchains expose all contract storage and mempool activity. Traditional `keccak256` commit-reveal fails here for two fundamental reasons:

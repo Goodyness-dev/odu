@@ -213,7 +213,7 @@ export class HudController {
 
       <div class="center-overlay hud-interactive" id="title-overlay">
         <div class="sanctum-card">
-          <div class="sanctum-eyebrow">ZAMA FHEVM • SEPOLIA CONFIDENTIAL GAMING</div>
+          <div class="sanctum-eyebrow">FHEVM • SEPOLIA CONFIDENTIAL GAMING</div>
           <h1 class="sanctum-title">ODÙ: THE ORACLE'S CHALICE</h1>
           <p class="sanctum-sub">
             Six Benin-bronze chalices. Encrypted Venom and Sacred Nectar shuffled in FHEVM ciphertext.
@@ -256,6 +256,7 @@ export class HudController {
             </button>
           </div>
           <div class="title-error" id="title-error"></div>
+          <p class="card-disclaimer">This project is not audited, endorsed or operated by Zama. Use at your own risk.</p>
         </div>
       </div>
 
@@ -296,6 +297,10 @@ export class HudController {
           <p class="sanctum-sub">WebGL graphics context was lost. Click below to restore the ritual chamber.</p>
           <button class="ritual-btn primary" id="btn-restore-webgl">Restore Graphics</button>
         </div>
+      </div>
+
+      <div class="app-disclaimer" role="note">
+        This project is not audited, endorsed or operated by Zama. Use at your own risk.
       </div>
     `;
 

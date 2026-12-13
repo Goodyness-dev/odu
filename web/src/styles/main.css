@@ -257,7 +257,7 @@ body {
 /* Center-Bottom Primary Turn Actions */
 .action-bar {
   position: absolute;
-  bottom: 26px;
+  bottom: 32px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -710,6 +710,32 @@ body {
   border: 1px solid var(--bronze-bright);
   font-family: var(--font-mono);
   font-size: 0.78rem;
+}
+
+.card-disclaimer {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(182, 141, 76, 0.2);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--muted-sand);
+  text-align: center;
+}
+
+.app-disclaimer {
+  position: fixed;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  font-size: 0.68rem;
+  line-height: 1.3;
+  color: rgba(212, 198, 174, 0.74);
+  text-align: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
+  pointer-events: none;
+  z-index: 15;
 }
 
 .hidden {
