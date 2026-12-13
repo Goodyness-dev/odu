@@ -100,6 +100,9 @@ export class HudController {
   private telLogEl!: HTMLElement;
   private relayerToggleBtn!: HTMLButtonElement;
   private relayerBalEl!: HTMLElement;
+  private relayerBoxEl!: HTMLElement;
+  private playerPanelEl!: HTMLElement;
+  private oraclePanelEl!: HTMLElement;
 
   private currentMatchId = "";
 
@@ -172,7 +175,7 @@ export class HudController {
           <div class="handles-grid" id="tel-handles-list"></div>
         </div>
 
-        <div class="relayer-box">
+        <div class="relayer-box" id="relayer-box">
           <div class="telemetry-label">Session Fate Relayer (1-Click/Turn UX)</div>
           <div class="telemetry-val" style="font-size:0.66rem">${defaults.relayerAddress}</div>
           <div class="telemetry-val" id="relayer-bal">Balance: — ETH</div>
@@ -225,57 +228,52 @@ export class HudController {
         <div class="tooltip-desc" id="tooltip-desc"></div>
       </div>
 
-      <div class="center-overlay hud-interactive" id="title-overlay">
-        <div class="sanctum-card">
-          <div class="sanctum-eyebrow">FHEVM • SEPOLIA CONFIDENTIAL GAMING</div>
-          <h1 class="sanctum-title">ODÙ: THE ORACLE'S CHALICE</h1>
+      <div class="center-overlay title-hero-overlay hud-interactive" id="title-overlay">
+        <div class="sanctum-card title-hero-card">
+          <div class="sanctum-eyebrow">SEPOLIA FHEVM • CONFIDENTIAL DUEL</div>
+          <h1 class="sanctum-title">ODÙ<span class="sanctum-title-sub">The Oracle's Chalice</span></h1>
           <p class="sanctum-sub">
-            Six Benin-bronze chalices. Encrypted Venom and Sacred Nectar shuffled in FHEVM ciphertext.
-            Drink to earn extra turns, force the Oracle to sip, or invoke the Oracle's Eye to peek past the seal.
+            Six sealed chalices shuffled in encrypted FHEVM memory. Peek privately with the Oracle's Eye, bluff your rival, and survive Sango's storm.
           </p>
 
           <div class="card-actions">
-            <button class="ritual-btn primary ${defaults.resumeMatchId ? "" : "hidden"}" id="btn-resume-match">
+            <button class="ritual-btn primary hero-cta" id="btn-resume-match" ${defaults.resumeMatchId ? "" : 'style="display:none"'}>
               Resume Match #${defaults.resumeMatchId}
-              <small>Reconnect &amp; finish any pending KMS reveal</small>
+              <small>Reconnect and settle pending reveal</small>
             </button>
 
-            <button class="ritual-btn primary" id="btn-sepolia-solo">
+            <button class="ritual-btn primary hero-cta" id="btn-sepolia-solo">
               Play Solo on Sepolia
-              <small>1 Wallet • On-Chain Oracle Bot + @zama-fhe/sdk</small>
+              <small>1 Wallet • Blind Onchain Oracle + FHEVM</small>
             </button>
 
             <div class="pvp-row">
-              <button class="ritual-btn" id="btn-sepolia-pvp-create">
-                Create 1v1 PvP
-                <small>Host Sepolia match</small>
+              <button class="ritual-btn pvp-create-btn" id="btn-sepolia-pvp-create">
+                Create 1v1
               </button>
-              <div style="display:flex; gap:6px; flex:1.35;">
-                <input class="sanctum-input" id="input-pvp-id" placeholder="Match ID #" inputmode="numeric" value="${defaults.duelMatchId}" />
-                <button class="ritual-btn ${defaults.duelMatchId ? "primary" : ""}" id="btn-sepolia-pvp-join" style="padding:10px 14px;">${defaults.duelMatchId ? "Accept Duel" : "Join"}</button>
-              </div>
+              <input class="sanctum-input pvp-id-input" id="input-pvp-id" placeholder="Match ID" inputmode="numeric" value="${defaults.duelMatchId}" aria-label="PvP Match ID" />
+              <button class="ritual-btn ${defaults.duelMatchId ? "primary" : ""} pvp-join-btn" id="btn-sepolia-pvp-join">${defaults.duelMatchId ? "Accept" : "Join"}</button>
             </div>
 
+            <button class="secondary-preview-btn" id="btn-enter-preview">
+              Try Instant 3D Preview (No Wallet)
+            </button>
+
             <details class="config-details" ${defaults.contractAddress ? "" : "open"}>
-              <summary>Sepolia Contract & RPC Config</summary>
+              <summary>Sepolia Network Config</summary>
               <div class="config-fields">
                 <div>
-                  <label class="config-field-label" for="input-contract-addr">OraclesChalice Sepolia Address</label>
+                  <label class="config-field-label" for="input-contract-addr">OraclesChalice v2 Address</label>
                   <input class="sanctum-input" id="input-contract-addr" value="${defaults.contractAddress}" placeholder="0x..." />
                 </div>
                 <div>
-                  <label class="config-field-label" for="input-rpc-url">Sepolia RPC URL (Infura / Alchemy / PublicNode)</label>
-                  <input class="sanctum-input" id="input-rpc-url" value="${defaults.rpcUrl}" placeholder="https://sepolia.infura.io/v3/..." />
+                  <label class="config-field-label" for="input-rpc-url">Sepolia RPC URL</label>
+                  <input class="sanctum-input" id="input-rpc-url" value="${defaults.rpcUrl}" placeholder="https://eth-sepolia.g.alchemy.com/v2/..." />
                 </div>
               </div>
             </details>
-
-            <button class="icon-btn" id="btn-enter-preview" style="justify-content:center; padding:10px;">
-              Launch Offline 3D Preview (No Wallet)
-            </button>
           </div>
           <div class="title-error" id="title-error"></div>
-          <p class="card-disclaimer">This project is not audited, endorsed or operated by Zama. Use at your own risk.</p>
         </div>
       </div>
 
@@ -364,6 +362,9 @@ export class HudController {
     this.telLogEl = this.q("#tel-log");
     this.relayerToggleBtn = this.q("#btn-relayer-toggle") as HTMLButtonElement;
     this.relayerBalEl = this.q("#relayer-bal");
+    this.relayerBoxEl = this.q("#relayer-box");
+    this.playerPanelEl = this.q("#panel-player");
+    this.oraclePanelEl = this.q("#panel-oracle");
 
     const strip = this.q("#artifact-strip");
     (["oraclesEye", "shatter", "bloodOath", "antidote"] as ArtifactId[]).forEach((id) => {
@@ -512,6 +513,21 @@ export class HudController {
 
     const inTitle = state.phase === "TITLE";
     this.titleOverlayEl.classList.toggle("hidden", !inTitle);
+
+    // Hide gameplay HUD clutter while on Title screen so nothing bleeds behind the hero!
+    this.roundPillEl.classList.toggle("hidden", inTitle);
+    this.modePillEl.classList.toggle("hidden", inTitle);
+    this.whisperEl.classList.toggle("hidden", inTitle);
+    this.playerPanelEl.classList.toggle("hidden", inTitle);
+    this.oraclePanelEl.classList.toggle("hidden", inTitle);
+    this.drawerToggleBtn.classList.toggle("hidden", inTitle);
+    if (inTitle) {
+      this.drawerEl.classList.add("hidden");
+      this.drawerToggleBtn.classList.remove("active");
+    }
+
+    // Only show Sepolia Fate Relayer controls when playing on Sepolia
+    this.relayerBoxEl.classList.toggle("hidden", state.networkMode !== "SEPOLIA");
 
     const isFinished = state.phase === "FINISHED";
     this.finishOverlayEl.classList.toggle("hidden", !isFinished);

@@ -690,7 +690,7 @@ export class SepoliaGameEngine {
             ? "Victory! You survived the encrypted ritual."
             : "Extinguished. Your rival claims the Sanctum."
           : myTurn
-            ? "Your turn — drink, offer to rival, or invoke a table artifact."
+            ? "Your turn: drink, offer to rival, or invoke an artifact."
             : `Waiting for ${view.mode === 0 ? "Oracle" : shortAddr(view.activeActor)}...`,
     };
 

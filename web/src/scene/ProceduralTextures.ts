@@ -10,7 +10,7 @@ export interface SanctumTextureLibrary {
   bronzeAlbedo: THREE.Texture;
   bronzeNormal: THREE.CanvasTexture;
   terracottaAlbedo: THREE.Texture;
-  maskAlbedo: THREE.Texture;
+  maskAlbedo: THREE.CanvasTexture;
   maskNormal: THREE.CanvasTexture;
   asoOkeCloth: THREE.Texture;
   oduAtlas: THREE.CanvasTexture;
@@ -83,8 +83,55 @@ export function createSanctumTextures(maxAnisotropy: number): SanctumTextureLibr
   track(bronzeDerived.roughnessMap);
 
   const terracottaAlbedo = loadAlbedo("./assets/terracotta_albedo.jpg", THREE.RepeatWrapping, 2, 2);
-  const maskAlbedo = loadAlbedo("./assets/mask_albedo.jpg", THREE.ClampToEdgeWrapping, 1, 1);
-  const maskDerived = createSobelDerivedTextures("./assets/mask_albedo.jpg", anisotropy, 1, 1, 3.0, false);
+
+  // Allocate full 1024x1024 canvas upfront so WebGL2 texStorage2D uploads the keyed Ife bronze head cleanly!
+  const maskAlbedo = (() => {
+    const sz = 1024;
+    const [mc, mCtx] = makeCanvas(sz, sz);
+    mCtx.clearRect(0, 0, sz, sz);
+    const tex = finalizeCanvas(mc, true, anisotropy, THREE.ClampToEdgeWrapping);
+
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      mCtx.clearRect(0, 0, sz, sz);
+      mCtx.drawImage(img, 0, 0, sz, sz);
+      const id = mCtx.getImageData(0, 0, sz, sz);
+      const d = id.data;
+      const half = sz * 0.5;
+      for (let py = 0; py < sz; py++) {
+        for (let px = 0; px < sz; px++) {
+          const idx = (py * sz + px) * 4;
+          // Keep interior face pixels (eye sockets, nostrils, scarification shadows) 100% opaque!
+          const nx = (px - half) / (sz * 0.25);
+          const ny = (py - half) / (sz * 0.36);
+          if (nx * nx + ny * ny < 0.82) {
+            d[idx + 3] = 255;
+            continue;
+          }
+          const r = d[idx];
+          const g = d[idx + 1];
+          const b = d[idx + 2];
+          const maxC = Math.max(r, g, b);
+          const lum = r * 0.299 + g * 0.587 + b * 0.114;
+          const score = Math.max(lum, maxC * 0.85);
+          if (score < 16) {
+            d[idx + 3] = 0;
+          } else if (score < 40) {
+            d[idx + 3] = Math.round(((score - 16) / 24) * 255);
+          } else {
+            d[idx + 3] = 255;
+          }
+        }
+      }
+      mCtx.putImageData(id, 0, 0);
+      tex.needsUpdate = true;
+    };
+    img.src = "./assets/mask_albedo.jpg";
+    return track(tex);
+  })();
+
+  const maskDerived = createSobelDerivedTextures("./assets/mask_albedo.jpg", anisotropy, 1, 1, 2.2, false);
   maskDerived.normalMap.wrapS = THREE.ClampToEdgeWrapping;
   maskDerived.normalMap.wrapT = THREE.ClampToEdgeWrapping;
   track(maskDerived.normalMap);
@@ -153,57 +200,57 @@ export function createSanctumTextures(maxAnisotropy: number): SanctumTextureLibr
     return track(finalizeCanvas(c, false, anisotropy, THREE.ClampToEdgeWrapping));
   })();
 
-  // 3. High-Contrast Storm Sky Equirectangular Environment (drives crisp metallic gold & wet basalt speculars)
+  // 3. High-Contrast Storm Sky Equirectangular Environment (matches concept_master.jpg steel-blue storm clouds)
   const skyEquirect = (() => {
     const w = 2048;
     const h = 1024;
     const [c, ctx] = makeCanvas(w, h);
 
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0.0, "#050914");
-    grad.addColorStop(0.28, "#0e1a30");
-    grad.addColorStop(0.47, "#1e3252");
-    grad.addColorStop(0.51, "#2a201a"); // warm subtle ember horizon bounce
-    grad.addColorStop(0.58, "#0b111c");
-    grad.addColorStop(1.0, "#04060b");
+    grad.addColorStop(0.0, "#101a28");
+    grad.addColorStop(0.24, "#1e3046");
+    grad.addColorStop(0.46, "#344c66");
+    grad.addColorStop(0.52, "#243242");
+    grad.addColorStop(0.62, "#141d28");
+    grad.addColorStop(1.0, "#090d14");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Sculpted storm cloud layers with high-contrast moonlit silver rims for realistic PBR reflections
+    // Layered volumetric-looking storm cloud banks in cool slate & silver-blue
     let s = 7711;
     const rand = () => {
       s = (s * 1664525 + 1013904223) >>> 0;
       return s / 4294967296;
     };
-    for (let i = 0; i < 55; i++) {
+    for (let i = 0; i < 75; i++) {
       const cx = rand() * w;
-      const cy = h * (0.08 + rand() * 0.4);
-      const rx = 110 + rand() * 300;
-      const ry = 28 + rand() * 82;
-      const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, rx);
-      const bright = rand() > 0.72;
-      g.addColorStop(0, bright ? "rgba(185, 215, 255, 0.36)" : "rgba(28, 46, 78, 0.38)");
-      g.addColorStop(1, "rgba(5, 8, 15, 0)");
+      const cy = h * (0.06 + rand() * 0.44);
+      const rx = 140 + rand() * 340;
+      const ry = 32 + rand() * 92;
+      const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, rx);
+      const bright = rand() > 0.62;
+      g.addColorStop(0, bright ? "rgba(188, 214, 242, 0.34)" : "rgba(24, 38, 56, 0.45)");
+      g.addColorStop(1, "rgba(16, 26, 40, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Crisp bright moonlit cloud break (gives hammered gold & wet basalt sharp white-blue specular glints)
-    const moonG = ctx.createRadialGradient(w * 0.74, h * 0.21, 6, w * 0.74, h * 0.21, 240);
-    moonG.addColorStop(0, "rgba(255, 255, 255, 0.95)");
-    moonG.addColorStop(0.18, "rgba(195, 224, 255, 0.65)");
-    moonG.addColorStop(0.45, "rgba(105, 148, 215, 0.22)");
-    moonG.addColorStop(1, "rgba(5, 8, 15, 0)");
+    // Bright stormy cloud opening (drives crisp metallic gold & wet stone specular reflections)
+    const moonG = ctx.createRadialGradient(w * 0.38, h * 0.24, 8, w * 0.38, h * 0.24, 320);
+    moonG.addColorStop(0, "rgba(245, 250, 255, 0.95)");
+    moonG.addColorStop(0.25, "rgba(182, 210, 240, 0.55)");
+    moonG.addColorStop(0.55, "rgba(110, 145, 185, 0.22)");
+    moonG.addColorStop(1, "rgba(16, 26, 40, 0)");
     ctx.fillStyle = moonG;
     ctx.fillRect(0, 0, w, h);
 
-    // Warm golden-amber reflection band from the altar embers/lamps (makes forged gold glow naturally!)
-    const emberRef = ctx.createRadialGradient(w * 0.28, h * 0.62, 10, w * 0.28, h * 0.62, 340);
-    emberRef.addColorStop(0, "rgba(255, 168, 86, 0.58)");
-    emberRef.addColorStop(0.45, "rgba(210, 108, 38, 0.24)");
-    emberRef.addColorStop(1, "rgba(5, 8, 15, 0)");
+    // Warm ember reflection bounce in lower hemisphere so gold chalices have rich warm undertones
+    const emberRef = ctx.createRadialGradient(w * 0.5, h * 0.64, 12, w * 0.5, h * 0.64, 380);
+    emberRef.addColorStop(0, "rgba(255, 158, 74, 0.62)");
+    emberRef.addColorStop(0.5, "rgba(198, 96, 32, 0.24)");
+    emberRef.addColorStop(1, "rgba(16, 26, 40, 0)");
     ctx.fillStyle = emberRef;
     ctx.fillRect(0, 0, w, h);
 

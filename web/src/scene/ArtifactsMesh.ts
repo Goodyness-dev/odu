@@ -31,9 +31,9 @@ export class ArtifactsTrayRig {
 
   constructor(textures: SanctumTextureLibrary) {
     this.group.name = "StormAltarItemProps";
-    // 4 hero item props resting across the deep indigo Aso-Oke cloth at (0, 0.56, 4.4)
-    this.group.position.set(0, 0.562, 4.4);
-    this.group.scale.setScalar(2.45);
+    // 4 ritual item props resting directly on the wet foreground stone arc (clean, unobstructed)
+    this.group.position.set(0, 0.012, 2.75);
+    this.group.scale.setScalar(1.65);
 
     const bronzeMat = new THREE.MeshPhysicalMaterial({
       color: 0xd9a441,
