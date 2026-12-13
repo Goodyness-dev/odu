@@ -19,48 +19,48 @@ interface PresetCoords {
 
 const PRESETS: Record<CameraPreset, PresetCoords> = {
   TITLE_SANCTUARY: {
-    pos: new THREE.Vector3(0.42, 0.72, 1.85),
-    look: new THREE.Vector3(0.0, 0.24, -0.35),
+    pos: new THREE.Vector3(0.58, 1.18, 2.65),
+    look: new THREE.Vector3(0.0, 0.56, -0.45),
     lambda: 2.2,
   },
   TABLE_OVERVIEW: {
-    pos: new THREE.Vector3(0.0, 0.96, 1.56),
-    look: new THREE.Vector3(0.0, 0.14, -0.18),
+    pos: new THREE.Vector3(0.0, 1.24, 2.38),
+    look: new THREE.Vector3(0.0, 0.46, -0.25),
     lambda: 4.5,
   },
   CHALICE_FOCUS: {
-    pos: new THREE.Vector3(0.0, 0.58, 0.92),
-    look: new THREE.Vector3(0.0, 0.16, 0.0),
+    pos: new THREE.Vector3(0.0, 0.82, 1.65),
+    look: new THREE.Vector3(0.0, 0.46, 0.72),
     lambda: 5.5,
   },
   SUSPENSE_DECRYPT_ORBIT: {
-    pos: new THREE.Vector3(0.0, 0.34, 0.54),
-    look: new THREE.Vector3(0.0, 0.18, 0.0),
+    pos: new THREE.Vector3(0.0, 0.68, 1.48),
+    look: new THREE.Vector3(0.0, 0.48, 0.72),
     lambda: 3.8,
   },
   DRINK_SELF_POV: {
-    pos: new THREE.Vector3(0.0, 0.32, 0.38),
-    look: new THREE.Vector3(0.0, 0.18, 0.0),
+    pos: new THREE.Vector3(0.0, 0.62, 1.26),
+    look: new THREE.Vector3(0.0, 0.46, 0.72),
     lambda: 6.5,
   },
   FORCE_ORACLE_POV: {
-    pos: new THREE.Vector3(0.0, 0.44, 0.45),
-    look: new THREE.Vector3(0.0, 0.46, -1.15),
+    pos: new THREE.Vector3(0.0, 0.86, 1.28),
+    look: new THREE.Vector3(0.0, 1.02, -1.62),
     lambda: 4.8,
   },
   PEEK_XRAY_CLOSEUP: {
-    pos: new THREE.Vector3(-0.18, 0.4, 0.56),
-    look: new THREE.Vector3(0.0, 0.17, 0.0),
+    pos: new THREE.Vector3(-0.24, 0.72, 1.44),
+    look: new THREE.Vector3(0.0, 0.48, 0.72),
     lambda: 6.0,
   },
   VICTORY_ASCENT: {
-    pos: new THREE.Vector3(0.0, 1.25, 1.45),
-    look: new THREE.Vector3(0.0, 0.25, -0.6),
+    pos: new THREE.Vector3(0.0, 1.68, 2.35),
+    look: new THREE.Vector3(0.0, 0.55, -0.65),
     lambda: 2.4,
   },
   DEFEAT_EXTINGUISH: {
-    pos: new THREE.Vector3(0.0, 0.38, 1.15),
-    look: new THREE.Vector3(0.0, 0.5, -1.25),
+    pos: new THREE.Vector3(0.0, 0.62, 1.95),
+    look: new THREE.Vector3(0.0, 1.02, -1.62),
     lambda: 2.4,
   },
 };

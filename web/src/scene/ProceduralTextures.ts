@@ -23,6 +23,8 @@ export interface SanctumTextureLibrary {
   asoOkeCloth: THREE.Texture;
   beninMask: THREE.Texture;
   terracottaWall: THREE.Texture;
+  wetBasalt: THREE.Texture;
+  beninBronzePhoto: THREE.Texture;
   dispose: () => void;
 }
 
@@ -368,6 +370,8 @@ export function createSanctumTextures(maxAnisotropy: number): SanctumTextureLibr
   const asoOkeCloth = loadPhoto("./textures/aso_oke_cloth.jpg", THREE.RepeatWrapping, 1, 2.2);
   const beninMask = loadPhoto("./textures/benin_mask.jpg", THREE.ClampToEdgeWrapping, 1, 1);
   const terracottaWall = loadPhoto("./textures/terracotta_wall.jpg", THREE.RepeatWrapping, 2.5, 1.5);
+  const wetBasalt = loadPhoto("./textures/wet_basalt.jpg", THREE.RepeatWrapping, 2, 2);
+  const beninBronzePhoto = loadPhoto("./textures/benin_bronze.jpg", THREE.RepeatWrapping, 1.5, 1.5);
 
   return {
     irokoWood,
@@ -380,6 +384,8 @@ export function createSanctumTextures(maxAnisotropy: number): SanctumTextureLibr
     asoOkeCloth,
     beninMask,
     terracottaWall,
+    wetBasalt,
+    beninBronzePhoto,
     dispose: () => {
       for (const tex of tracked) tex.dispose();
     },

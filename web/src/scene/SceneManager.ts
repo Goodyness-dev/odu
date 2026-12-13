@@ -72,22 +72,22 @@ export class SceneManager {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.88;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color("#0B0706");
-    this.scene.fog = new THREE.FogExp2("#0B0706", 0.095);
+    this.scene.background = new THREE.Color("#101728");
+    this.scene.fog = new THREE.FogExp2("#141C2E", 0.032);
 
-    // Subtle procedural studio reflection environment for crisp bronze, glass & obsidian speculars
+    // Crisp studio reflection environment for hammered bronze, wet basalt clearcoat & glass lenses
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
     this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
     this.scene.environment = this.envRenderTarget.texture;
-    this.scene.environmentIntensity = 0.24;
+    this.scene.environmentIntensity = 0.52;
     roomEnv.dispose();
     pmrem.dispose();
 
@@ -114,43 +114,52 @@ export class SceneManager {
       ...this.oracle.getFlameOrigins(),
     ]);
 
-    // Four-Point Chiaroscuro Sanctum Lighting Rig
-    const hemi = new THREE.HemisphereLight("#382318", "#0B0706", 0.2);
+    // Golden-Hour Dusk + Cool Twilight Impluvium Lighting Rig (High Clarity & Crisp Silhouettes)
+    const hemi = new THREE.HemisphereLight("#8AB4E8", "#5A3A24", 0.72);
     this.scene.add(hemi);
 
-    const overheadSpot = new THREE.SpotLight("#FFD7A3", 2.75, 9.0, 0.56, 0.68, 1.45);
-    overheadSpot.position.set(0.22, 2.75, 0.42);
-    overheadSpot.castShadow = true;
-    overheadSpot.shadow.mapSize.set(1024, 1024);
-    overheadSpot.shadow.bias = -0.0005;
-    overheadSpot.shadow.normalBias = 0.02;
-    this.scene.add(overheadSpot);
+    // Diagonal warm West African golden-hour sun raking across terracotta arches, bronze & wet stone
+    const goldenSun = new THREE.DirectionalLight("#FFC67A", 2.85);
+    goldenSun.position.set(3.8, 3.6, 2.2);
+    goldenSun.castShadow = true;
+    goldenSun.shadow.mapSize.set(2048, 2048);
+    goldenSun.shadow.camera.near = 0.5;
+    goldenSun.shadow.camera.far = 14;
+    goldenSun.shadow.camera.left = -3.2;
+    goldenSun.shadow.camera.right = 3.2;
+    goldenSun.shadow.camera.top = 3.2;
+    goldenSun.shadow.camera.bottom = -3.2;
+    goldenSun.shadow.bias = -0.0005;
+    goldenSun.shadow.normalBias = 0.02;
+    this.scene.add(goldenSun);
 
-    const oracleRim = new THREE.DirectionalLight("#58779E", 0.72);
-    oracleRim.position.set(-0.4, 1.7, -3.0);
-    this.scene.add(oracleRim);
+    // Cool twilight sky rim light carving razor-sharp silhouettes on the mask & chalices
+    const twilightRim = new THREE.DirectionalLight("#7EB8FF", 1.55);
+    twilightRim.position.set(-2.8, 2.8, -3.6);
+    this.scene.add(twilightRim);
 
-    // Warm firelight wash on the terracotta shrine alcove & woven tapestries
-    const shrineFill = new THREE.PointLight("#D97A32", 1.15, 4.5, 1.8);
-    shrineFill.position.set(0, 1.05, -1.05);
-    this.scene.add(shrineFill);
+    // Focused golden sunbeam pool on the raised active front chalice
+    const activeSpot = new THREE.SpotLight("#FFE2AD", 2.4, 8.5, 0.52, 0.55, 1.3);
+    activeSpot.position.set(0.45, 3.2, 1.15);
+    activeSpot.target.position.set(0, 0.45, 0.72);
+    this.scene.add(activeSpot, activeSpot.target);
 
-    this.playerCandleLight = new THREE.PointLight("#FFA238", 0.95, 2.4, 2);
-    this.playerCandleLight.position.set(-0.66, 0.22, 0.48);
+    this.playerCandleLight = new THREE.PointLight("#FFA844", 1.25, 3.0, 1.8);
+    this.playerCandleLight.position.set(-0.95, 0.26, 0.68);
     this.scene.add(this.playerCandleLight);
 
-    this.oracleCandleLight = new THREE.PointLight("#FFA238", 0.95, 2.4, 2);
-    this.oracleCandleLight.position.set(0.66, 0.22, -0.48);
+    this.oracleCandleLight = new THREE.PointLight("#FFA844", 1.25, 3.0, 1.8);
+    this.oracleCandleLight.position.set(0.95, 0.26, -0.68);
     this.scene.add(this.oracleCandleLight);
 
-    this.revealLight = new THREE.PointLight("#FFD166", 0, 2.8, 2);
-    this.revealLight.position.set(0, 0.36, 0);
+    this.revealLight = new THREE.PointLight("#FFD166", 0, 3.5, 1.8);
+    this.revealLight.position.set(0, 0.55, 0.72);
     this.scene.add(this.revealLight);
 
-    // Post-Processing Composer (OutputPass before VignetteGrainPass so ACES + contrast S-curve stay crisp)
+    // Post-Processing Composer (tight bloom threshold so only glints & flames bloom)
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.cameraRig.camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.24, 0.30, 1.18);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.22, 0.28, 1.15);
     this.composer.addPass(bloom);
     this.composer.addPass(new OutputPass());
     this.vignettePass = new ShaderPass(VignetteGrainShader);

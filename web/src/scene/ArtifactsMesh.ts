@@ -30,18 +30,19 @@ export class ArtifactsTrayRig {
   private hoveredId: ArtifactId | null = null;
 
   constructor(textures: SanctumTextureLibrary) {
-    this.group.name = "ArtifactTray";
-    // Rest artifacts directly on the Aso-Oke cloth runner in the foreground
-    this.group.position.set(0, 0.004, 0.72);
+    this.group.name = "ImpluviumArtifactAltar";
+    // Rest the 4 hero artifacts on the raised wet-basalt foreground viewing altar
+    this.group.position.set(0, 0.114, 1.22);
+    this.group.scale.setScalar(1.35);
 
     const bronzeMat = new THREE.MeshStandardMaterial({
-      color: "#B4833E",
-      map: textures.hammeredBronze.map,
-      bumpMap: textures.hammeredBronze.bumpMap,
-      bumpScale: 0.012,
+      color: "#ECC06A",
+      map: textures.beninBronzePhoto,
+      bumpMap: textures.beninBronzePhoto,
+      bumpScale: 0.014,
       roughnessMap: textures.hammeredBronze.roughnessMap,
-      metalness: 0.72,
-      roughness: 0.3,
+      metalness: 0.84,
+      roughness: 0.24,
     });
 
     const woodMat = new THREE.MeshStandardMaterial({

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import type { SanctumTextureLibrary } from "./ProceduralTextures";
 
 export interface SanctumTableRig {
@@ -8,263 +9,315 @@ export interface SanctumTableRig {
   update: (time: number) => void;
 }
 
-function buildCowrieShell(
-  geo: THREE.SphereGeometry,
-  slitGeo: THREE.BoxGeometry,
-  ivoryMat: THREE.Material,
-  slitMat: THREE.Material,
-  shadowMat: THREE.Material,
-  shadowGeo: THREE.PlaneGeometry,
-): THREE.Group {
-  const g = new THREE.Group();
-  const shell = new THREE.Mesh(geo, ivoryMat);
-  shell.scale.set(0.68, 0.45, 1.15);
-  shell.position.y = 0.006;
-  shell.castShadow = true;
-
-  const slit = new THREE.Mesh(slitGeo, slitMat);
-  slit.position.y = 0.0115;
-
-  const shad = new THREE.Mesh(shadowGeo, shadowMat);
-  shad.rotation.x = -Math.PI / 2;
-  shad.position.y = 0.0012;
-
-  g.add(shad, shell, slit);
-  return g;
-}
-
+/**
+ * Builds "The Sunken Impluvium": an open-air Benin Kingdom rainwater courtyard
+ * at golden-hour dusk, centered on a real-time mirror-black reflection pool
+ * surrounded by rain-slicked basalt steps and sunlit terracotta colonnades.
+ */
 export function buildSanctuaryAndTable(textures: SanctumTextureLibrary): SanctumTableRig {
   const group = new THREE.Group();
-  group.name = "SanctuaryAndTable";
+  group.name = "SunkenImpluviumCourtyard";
 
-  const bronzeMat = new THREE.MeshStandardMaterial({
-    color: "#B4833E",
-    map: textures.hammeredBronze.map,
-    bumpMap: textures.hammeredBronze.bumpMap,
-    bumpScale: 0.014,
-    roughnessMap: textures.hammeredBronze.roughnessMap,
-    metalness: 0.7,
-    roughness: 0.32,
+  // 1. Golden-Hour Dusk to Deep Indigo Twilight Sky Dome
+  const skyGeo = new THREE.SphereGeometry(22, 32, 20);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      uniform float uTime;
+      void main() {
+        vec3 dir = normalize(vWorldPos);
+        float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
+        // Deep indigo zenith -> royal twilight mid -> warm amber golden-hour horizon
+        vec3 zenith = vec3(0.04, 0.07, 0.16);
+        vec3 twilight = vec3(0.12, 0.18, 0.32);
+        vec3 horizon = vec3(0.78, 0.42, 0.19);
+
+        vec3 col = mix(horizon, twilight, smoothstep(0.46, 0.66, h));
+        col = mix(col, zenith, smoothstep(0.64, 0.94, h));
+
+        // Low golden-hour sun glow on the right-back horizon
+        vec3 sunDir = normalize(vec3(0.58, 0.24, -0.78));
+        float sunAmt = max(dot(dir, sunDir), 0.0);
+        col += vec3(1.0, 0.68, 0.34) * pow(sunAmt, 14.0) * 0.85;
+        col += vec3(1.0, 0.88, 0.64) * pow(sunAmt, 160.0) * 1.4;
+
+        // Subtle cool moonlit rim glow opposite the sun
+        vec3 moonDir = normalize(vec3(-0.45, 0.55, -0.7));
+        float moonAmt = max(dot(dir, moonDir), 0.0);
+        col += vec3(0.42, 0.62, 0.95) * pow(moonAmt, 12.0) * 0.25;
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
   });
+  const skyDome = new THREE.Mesh(skyGeo, skyMat);
+  group.add(skyDome);
 
-  const darkWoodMat = new THREE.MeshStandardMaterial({
-    color: "#3C2418",
-    map: textures.irokoWood.map,
-    bumpMap: textures.irokoWood.bumpMap,
-    bumpScale: 0.018,
-    roughness: 0.68,
-    metalness: 0.06,
+  // Shared Photorealistic PBR Materials
+  const wetBasaltMat = new THREE.MeshPhysicalMaterial({
+    color: "#3A3E46",
+    map: textures.wetBasalt,
+    bumpMap: textures.wetBasalt,
+    bumpScale: 0.022,
+    roughness: 0.22,
+    metalness: 0.08,
+    clearcoat: 0.95,
+    clearcoatRoughness: 0.09,
+    envMapIntensity: 1.15,
   });
 
   const terracottaMat = new THREE.MeshStandardMaterial({
-    color: "#9E7A65",
+    color: "#C47D5B",
     map: textures.terracottaWall,
     bumpMap: textures.terracottaWall,
-    bumpScale: 0.032,
-    roughness: 0.94,
-    metalness: 0.02,
+    bumpScale: 0.035,
+    roughness: 0.84,
+    metalness: 0.03,
+  });
+
+  const bronzeMat = new THREE.MeshStandardMaterial({
+    color: "#E2B45C",
+    map: textures.beninBronzePhoto,
+    bumpMap: textures.beninBronzePhoto,
+    bumpScale: 0.016,
+    roughnessMap: textures.hammeredBronze.roughnessMap,
+    metalness: 0.84,
+    roughness: 0.26,
   });
 
   const asoOkeMat = new THREE.MeshStandardMaterial({
-    color: "#AEB2BE",
+    color: "#C4C8D8",
     map: textures.asoOkeCloth,
     bumpMap: textures.asoOkeCloth,
     bumpScale: 0.008,
-    roughness: 0.94,
-    metalness: 0.02,
-  });
-
-  const contactShadowMat = new THREE.MeshBasicMaterial({
-    map: textures.contactShadow,
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false,
-  });
-
-  // 1. Earthen Floor + Woven Reed Floor Mat under Table
-  const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(6.5, 48),
-    new THREE.MeshStandardMaterial({
-      color: "#3A281E",
-      map: textures.terracottaWall,
-      bumpMap: textures.terracottaWall,
-      bumpScale: 0.02,
-      roughness: 0.95,
-    }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.78;
-  floor.receiveShadow = true;
-  group.add(floor);
-
-  // 2. Enclosed Yoruba Mud-Brick Shrine Alcove (Back + Angled Side Walls)
-  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.6), terracottaMat);
-  backWall.position.set(0, 0.95, -2.18);
-  backWall.receiveShadow = true;
-  group.add(backWall);
-
-  for (const side of [-1, 1]) {
-    const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 3.6), terracottaMat);
-    sideWall.position.set(side * 2.35, 0.95, -0.35);
-    sideWall.rotation.y = side * -Math.PI * 0.42;
-    sideWall.receiveShadow = true;
-    group.add(sideWall);
-  }
-
-  // Dark Recessed Niche Behind Oracle (creates dramatic depth framing the mask)
-  const alcoveBack = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.18, 2.35),
-    new THREE.MeshStandardMaterial({
-      color: "#1B120E",
-      map: textures.terracottaWall,
-      roughness: 0.96,
-    }),
-  );
-  alcoveBack.position.set(0, 0.65, -2.12);
-  group.add(alcoveBack);
-
-  const alcoveArch = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.18, 0.16), terracottaMat);
-  alcoveArch.position.set(0, 1.72, -2.06);
-  group.add(alcoveArch);
-
-  // 3. Hand-Carved Timber Shrine Pillars + Hanging Aso-Oke Wall Tapestries
-  const pillarBaseGeo = new THREE.BoxGeometry(0.32, 0.68, 0.32);
-  const pillarCarveGeo = new THREE.CylinderGeometry(0.125, 0.145, 0.95, 12);
-  const pillarTopGeo = new THREE.BoxGeometry(0.34, 0.52, 0.34);
-  const tapestryGeo = new THREE.PlaneGeometry(0.68, 1.05);
-  const tapestryMat = new THREE.MeshStandardMaterial({
-    color: "#7E8290",
-    map: textures.asoOkeCloth,
-    bumpMap: textures.asoOkeCloth,
-    bumpScale: 0.008,
-    roughness: 0.95,
+    roughness: 0.9,
+    metalness: 0.04,
     side: THREE.DoubleSide,
   });
 
-  for (const side of [-1, 1]) {
+  // 2. Real-Time Mirror-Black Sacred Reflection Pool (y = 0.0m)
+  const poolSize = 5.4;
+  const reflector = new Reflector(new THREE.PlaneGeometry(poolSize, poolSize), {
+    clipBias: 0.002,
+    textureWidth: Math.min(1024, window.innerWidth),
+    textureHeight: Math.min(1024, window.innerHeight),
+    color: 0x3b485c,
+  });
+  reflector.rotation.x = -Math.PI / 2;
+  reflector.position.y = 0.0;
+  group.add(reflector);
+
+  // Subtle animated water ripple & twilight sheen film right above the mirror surface
+  const waterFilmMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uOath: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      uniform float uTime;
+      uniform float uOath;
+      void main() {
+        vec2 p = vWorldPos.xz;
+        float r = length(p);
+
+        // Gentle concentric sacred pool ripples radiating from the 6-chalice ring (r ~ 0.72)
+        float ringWave = sin((r - 0.72) * 34.0 - uTime * 2.2) * 0.5 + 0.5;
+        float fineWave = sin(p.x * 16.0 + uTime * 1.1) * cos(p.y * 16.0 - uTime * 0.9);
+        float ripple = smoothstep(0.78, 1.0, ringWave) * exp(-abs(r - 0.72) * 2.2) * 0.16;
+        float glint = smoothstep(0.65, 1.0, fineWave) * 0.045;
+
+        // Subtle golden-hour + twilight tint over mirror water
+        vec3 baseTint = vec3(0.03, 0.06, 0.11);
+        vec3 rippleCol = mix(vec3(0.85, 0.76, 0.58), vec3(1.0, 0.22, 0.28), uOath);
+        vec3 col = baseTint + rippleCol * (ripple + glint);
+
+        // Soft edge darkening near courtyard stone walls
+        float edgeShade = smoothstep(1.6, 2.7, r) * 0.35;
+        float alpha = clamp(0.18 + ripple * 0.9 + glint + edgeShade, 0.0, 0.62);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+  const waterFilm = new THREE.Mesh(new THREE.PlaneGeometry(poolSize, poolSize), waterFilmMat);
+  waterFilm.rotation.x = -Math.PI / 2;
+  waterFilm.position.y = 0.002;
+  group.add(waterFilm);
+
+  // Subtle submerged bronze Odù geometry ring visible beneath the clear shallow pool center
+  const submergedRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.66, 0.78, 64),
+    new THREE.MeshStandardMaterial({
+      color: "#B5853A",
+      metalness: 0.78,
+      roughness: 0.28,
+      transparent: true,
+      opacity: 0.36,
+    }),
+  );
+  submergedRing.rotation.x = -Math.PI / 2;
+  submergedRing.position.y = 0.003;
+  group.add(submergedRing);
+
+  // 3. Rain-Slicked Basalt Impluvium Coping Steps & Foreground Viewing Ledge
+  const addCoping = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wetBasaltMat);
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    m.castShadow = true;
+    group.add(m);
+  };
+
+  // Front carved stone viewing terrace & artifact altar edge (player stands right behind this)
+  addCoping(4.8, 0.14, 1.35, 0, 0.04, 1.88);
+  addCoping(1.42, 0.06, 0.36, 0, 0.08, 1.24); // Raised foreground altar stone for the 4 artifacts
+
+  // Bronze inlay trim along the foreground altar edge
+  const altarTrim = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.014, 0.025), bronzeMat);
+  altarTrim.position.set(0, 0.112, 1.07);
+  group.add(altarTrim);
+
+  // Left, right & back sunken impluvium perimeter steps
+  addCoping(1.2, 0.22, 5.6, -2.55, 0.08, -0.35);
+  addCoping(1.2, 0.22, 5.6, 2.55, 0.08, -0.35);
+  addCoping(6.3, 0.26, 1.5, 0, 0.1, -2.65);
+
+  // Outer courtyard stepped veranda floor
+  addCoping(10.0, 0.2, 2.4, 0, 0.16, -4.1);
+
+  // 4. Open-Air Benin Terracotta Colonnade Pillars & Skywell Lintels
+  const pillarPositions: Array<[number, number]> = [
+    [-2.15, -2.15],
+    [-0.95, -2.28],
+    [0.95, -2.28],
+    [2.15, -2.15],
+    [-2.2, -0.75],
+    [2.2, -0.75],
+    [-2.2, 0.65],
+    [2.2, 0.65],
+  ];
+
+  const baseGeo = new THREE.BoxGeometry(0.46, 0.36, 0.46);
+  const shaftGeo = new THREE.CylinderGeometry(0.17, 0.21, 3.0, 16);
+  const capGeo = new THREE.BoxGeometry(0.48, 0.24, 0.48);
+  const collarGeo = new THREE.TorusGeometry(0.195, 0.02, 10, 24);
+
+  for (const [px, pz] of pillarPositions) {
     const pGroup = new THREE.Group();
-    pGroup.position.set(side * 1.24, -0.78, -1.62);
+    pGroup.position.set(px, 0.18, pz);
 
-    const base = new THREE.Mesh(pillarBaseGeo, darkWoodMat);
-    base.position.y = 0.34;
-    const mid = new THREE.Mesh(pillarCarveGeo, darkWoodMat);
-    mid.position.y = 1.12;
-    const cap = new THREE.Mesh(pillarTopGeo, darkWoodMat);
-    cap.position.y = 1.82;
+    const pBase = new THREE.Mesh(baseGeo, wetBasaltMat);
+    pBase.position.y = 0.18;
+    pBase.castShadow = true;
+    pBase.receiveShadow = true;
 
-    // Carved bronze accent rings on shrine pillar
-    const pRing = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.014, 8, 20), bronzeMat);
-    pRing.rotation.x = Math.PI / 2;
-    pRing.position.y = 0.72;
-    const pRing2 = pRing.clone();
-    pRing2.position.y = 1.54;
+    const pShaft = new THREE.Mesh(shaftGeo, terracottaMat);
+    pShaft.position.y = 1.72;
+    pShaft.castShadow = true;
+    pShaft.receiveShadow = true;
 
-    pGroup.add(base, mid, cap, pRing, pRing2);
+    const pCap = new THREE.Mesh(capGeo, terracottaMat);
+    pCap.position.y = 3.22;
+    pCap.castShadow = true;
+
+    const collar1 = new THREE.Mesh(collarGeo, bronzeMat);
+    collar1.rotation.x = Math.PI / 2;
+    collar1.position.y = 0.62;
+    const collar2 = collar1.clone();
+    collar2.position.y = 2.85;
+
+    pGroup.add(pBase, pShaft, pCap, collar1, collar2);
     group.add(pGroup);
-
-    // Hanging Aso-Oke Tapestry beside the alcove
-    const tap = new THREE.Mesh(tapestryGeo, tapestryMat);
-    tap.position.set(side * 0.92, 1.02, -2.06);
-    group.add(tap);
   }
 
-  // Hand-thrown clay shrine pot on floor left
-  const potProfile = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.09, 0.0),
-    new THREE.Vector2(0.15, 0.14),
-    new THREE.Vector2(0.14, 0.24),
-    new THREE.Vector2(0.08, 0.3),
-    new THREE.Vector2(0.1, 0.34),
-    new THREE.Vector2(0.075, 0.34),
-  ];
-  const clayPot = new THREE.Mesh(
-    new THREE.LatheGeometry(potProfile, 20),
-    new THREE.MeshStandardMaterial({ color: "#6E3522", roughness: 0.85 }),
-  );
-  clayPot.position.set(-1.38, -0.78, -1.25);
-  group.add(clayPot);
+  // Open-air impluvium roof beams framing the twilight skywell above
+  const backLintel = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.32, 0.45), terracottaMat);
+  backLintel.position.set(0, 3.48, -2.22);
+  backLintel.castShadow = true;
+  group.add(backLintel);
 
-  // 4. Incense Braziers flanking the shrine
+  for (const side of [-1, 1]) {
+    const sideLintel = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 4.6), terracottaMat);
+    sideLintel.position.set(side * 2.2, 3.48, -0.3);
+    sideLintel.castShadow = true;
+    group.add(sideLintel);
+
+    // Low terracotta outer courtyard walls with open sky above
+    const lowWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.55, 5.2), terracottaMat);
+    lowWall.position.set(side * 3.15, 0.92, -0.5);
+    lowWall.receiveShadow = true;
+    group.add(lowWall);
+
+    // Hanging Aso-Oke royal banners flanking the rear colonnade
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 1.85), asoOkeMat);
+    banner.position.set(side * 1.55, 2.05, -2.18);
+    group.add(banner);
+  }
+
+  // Rear low terraced shrine wall behind the Oracle (leaves open sunset sky above y = 1.85)
+  const rearLowWall = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.5, 0.34), terracottaMat);
+  rearLowWall.position.set(0, 0.92, -3.25);
+  rearLowWall.receiveShadow = true;
+  group.add(rearLowWall);
+
+  // 5. Four Corner Bronze Fire Braziers on the Wet Basalt Steps
   const brazierPositions = [
-    new THREE.Vector3(-1.35, -0.35, -1.05),
-    new THREE.Vector3(1.35, -0.35, -1.05),
+    new THREE.Vector3(-1.72, 0.44, -1.65),
+    new THREE.Vector3(1.72, 0.44, -1.65),
+    new THREE.Vector3(-1.82, 0.44, 0.65),
+    new THREE.Vector3(1.82, 0.44, 0.65),
   ];
-  const emberBedMat = new THREE.MeshStandardMaterial({
-    color: "#2E1006",
-    emissive: "#FF5A00",
-    emissiveIntensity: 1.15,
-    roughness: 0.85,
+
+  const emberMat = new THREE.MeshStandardMaterial({
+    color: "#3A1406",
+    emissive: "#FF6A14",
+    emissiveIntensity: 1.55,
+    roughness: 0.75,
   });
+
   for (const pos of brazierPositions) {
     const bGroup = new THREE.Group();
     bGroup.position.copy(pos);
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.08, 0.13, 16), bronzeMat);
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 0.44, 12), darkWoodMat);
-    stand.position.y = -0.24;
-    const embers = new THREE.Mesh(new THREE.CircleGeometry(0.11, 16), emberBedMat);
+
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.09, 0.14, 20), bronzeMat);
+    bowl.castShadow = true;
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.09, 0.36, 12), wetBasaltMat);
+    stand.position.y = -0.22;
+    const embers = new THREE.Mesh(new THREE.CircleGeometry(0.13, 18), emberMat);
     embers.rotation.x = -Math.PI / 2;
-    embers.position.y = 0.068;
+    embers.position.y = 0.072;
+
     bGroup.add(bowl, stand, embers);
     group.add(bGroup);
   }
 
-  // 5. Octagonal Opon Ifa Carved Hardwood Table (top at y = 0.0m)
-  const tableTopDisk = new THREE.Mesh(
-    new THREE.CircleGeometry(1.06, 8),
-    new THREE.MeshStandardMaterial({
-      color: "#C4A68E",
-      map: textures.irokoTablePhoto,
-      bumpMap: textures.irokoTablePhoto,
-      bumpScale: 0.018,
-      roughness: 0.62,
-      metalness: 0.05,
-    }),
-  );
-  tableTopDisk.rotation.x = -Math.PI / 2;
-  tableTopDisk.rotation.z = Math.PI / 8;
-  tableTopDisk.position.y = 0.0005;
-  tableTopDisk.receiveShadow = true;
-  group.add(tableTopDisk);
-
-  // Solid octagonal carved wood rim & apron underneath
-  const tableSkirt = new THREE.Mesh(new THREE.CylinderGeometry(1.055, 1.0, 0.095, 8, 1), darkWoodMat);
-  tableSkirt.position.y = -0.048;
-  tableSkirt.rotation.y = Math.PI / 8;
-  tableSkirt.receiveShadow = true;
-  tableSkirt.castShadow = true;
-  group.add(tableSkirt);
-
-  // Pedestal base
-  const pedProfile = [
-    new THREE.Vector2(0.0, -0.78),
-    new THREE.Vector2(0.46, -0.78),
-    new THREE.Vector2(0.42, -0.7),
-    new THREE.Vector2(0.2, -0.6),
-    new THREE.Vector2(0.15, -0.35),
-    new THREE.Vector2(0.26, -0.14),
-    new THREE.Vector2(0.4, -0.08),
-  ];
-  const ped = new THREE.Mesh(new THREE.LatheGeometry(pedProfile, 24), darkWoodMat);
-  group.add(ped);
-
-  // 6. Draped Indigo & Gold Aso-Oke Ceremonial Cloth Runner
-  const runnerTop = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.98), asoOkeMat);
-  runnerTop.rotation.x = -Math.PI / 2;
-  runnerTop.position.set(0, 0.0022, 0);
-  runnerTop.receiveShadow = true;
-  group.add(runnerTop);
-
-  // Front & back hanging cloth flaps over the octagonal edges
-  for (const dir of [-1, 1]) {
-    const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.24), asoOkeMat);
-    flap.position.set(0, -0.105, dir * 1.005);
-    flap.rotation.x = dir * 0.14;
-    if (dir < 0) flap.rotation.y = Math.PI;
-    group.add(flap);
-  }
-
-  // 7. Blood Oath Crimson Perimeter Halo Ring
+  // 6. Blood Oath Crimson Water Ring (pulses across the reflection pool when active)
   const oathMat = new THREE.MeshBasicMaterial({
     color: "#FF2A3B",
     transparent: true,
@@ -272,90 +325,32 @@ export function buildSanctuaryAndTable(textures: SanctumTextureLibrary): Sanctum
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const oathHalo = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.685, 64), oathMat);
+  const oathHalo = new THREE.Mesh(new THREE.RingGeometry(0.88, 0.94, 64), oathMat);
   oathHalo.rotation.x = -Math.PI / 2;
-  oathHalo.position.y = 0.0045;
+  oathHalo.position.y = 0.006;
   group.add(oathHalo);
 
-  // 8. Central Active Chalice Pedestal Ring (subtle carved bronze ring inside carousel)
-  const dais = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.14, 0.16, 0.016, 32),
-    new THREE.MeshStandardMaterial({
-      color: "#151114",
-      map: textures.obsidianSeal.map,
-      bumpMap: textures.obsidianSeal.bumpMap,
-      bumpScale: 0.008,
-      roughness: 0.55,
-      metalness: 0.2,
-    }),
-  );
-  dais.position.y = 0.009;
-  dais.receiveShadow = true;
-  group.add(dais);
-
-  const daisRim = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.006, 10, 48), bronzeMat);
-  daisRim.rotation.x = Math.PI / 2;
-  daisRim.position.y = 0.017;
-  group.add(daisRim);
-
-  // Balance Dish for Round-Load Bead Presentation
-  const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.064, 0.012, 24), bronzeMat);
-  dish.position.set(0, 0.007, 0.24);
-  dish.receiveShadow = true;
-  group.add(dish);
-
-  // 9. 14 Scattered White Cowrie Shells
-  const cowrieGeo = new THREE.SphereGeometry(0.018, 14, 12);
-  const slitGeo = new THREE.BoxGeometry(0.0028, 0.0025, 0.028);
-  const ivoryMat = new THREE.MeshStandardMaterial({
-    color: "#E4D7C1",
-    roughness: 0.26,
-    metalness: 0.04,
-  });
-  const slitMat = new THREE.MeshStandardMaterial({ color: "#2D211A", roughness: 0.7 });
-  const cowrieShadowGeo = new THREE.PlaneGeometry(0.044, 0.056);
-
-  const cowriePlacements: Array<[number, number, number]> = [
-    [-0.48, 0.36, 0.4],
-    [-0.56, 0.24, 1.2],
-    [-0.44, 0.50, -0.5],
-    [-0.34, 0.56, 0.8],
-    [-0.58, -0.08, -1.1],
-    [-0.49, -0.26, 0.3],
-    [0.48, 0.35, -0.6],
-    [0.57, 0.21, 0.9],
-    [0.44, 0.51, 0.2],
-    [0.35, 0.55, -1.0],
-    [0.56, -0.10, 1.3],
-    [0.48, -0.28, -0.4],
-    [-0.22, 0.56, 0.7],
-    [0.21, 0.55, -0.8],
-  ];
-
-  for (const [cx, cz, rotY] of cowriePlacements) {
-    const shell = buildCowrieShell(cowrieGeo, slitGeo, ivoryMat, slitMat, contactShadowMat, cowrieShadowGeo);
-    shell.position.set(cx, 0.002, cz);
-    shell.rotation.y = rotY;
-    group.add(shell);
-  }
-
-  let oathTarget = 0;
-  let oathCurrent = 0;
+  let bloodOathActive = false;
 
   return {
     group,
-    brazierPositions: brazierPositions.map((p) => p.clone().add(new THREE.Vector3(0, 0.08, 0))),
+    brazierPositions,
     setBloodOathActive: (active: boolean) => {
-      oathTarget = active ? 0.78 : 0.0;
+      bloodOathActive = active;
+      if (!active) {
+        oathMat.opacity = 0;
+        waterFilmMat.uniforms.uOath.value = 0;
+      }
     },
     update: (time: number) => {
-      oathCurrent += (oathTarget - oathCurrent) * 0.08;
-      if (oathCurrent > 0.01) {
-        oathMat.opacity = oathCurrent * (0.78 + 0.22 * Math.sin(time * 5.2));
-      } else {
-        oathMat.opacity = 0;
+      skyMat.uniforms.uTime.value = time;
+      waterFilmMat.uniforms.uTime.value = time;
+      if (bloodOathActive) {
+        const pulse = 0.55 + Math.sin(time * 5.2) * 0.25;
+        oathMat.opacity = pulse;
+        waterFilmMat.uniforms.uOath.value = 0.75;
+        oathHalo.scale.setScalar(1 + Math.sin(time * 3.0) * 0.025);
       }
-      emberBedMat.emissiveIntensity = 1.05 + 0.2 * Math.sin(time * 3.8);
     },
   };
 }

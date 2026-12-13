@@ -17,6 +17,7 @@ export type ChaliceSlotVisualState =
 interface ChaliceUnit {
   slotIndex: number;
   root: THREE.Group;
+  pedestalGroup: THREE.Group;
   chaliceRig: THREE.Group;
   bodyMesh: THREE.Mesh;
   bodyMat: THREE.MeshStandardMaterial;
@@ -36,23 +37,27 @@ interface ChaliceUnit {
   tiltTarget: number;
 }
 
+// Sculpted royal Benin-bronze ritual vessel profile (bold, razor-sharp silhouette)
 const CHALICE_PROFILE: Array<[number, number]> = [
   [0.0, 0.0],
-  [0.052, 0.0],
-  [0.054, 0.01],
-  [0.038, 0.02],
-  [0.018, 0.036],
-  [0.029, 0.062],
-  [0.016, 0.086],
-  [0.024, 0.102],
-  [0.056, 0.132],
-  [0.063, 0.175],
-  [0.07, 0.205],
-  [0.064, 0.21],
-  [0.057, 0.205],
-  [0.05, 0.14],
-  [0.0, 0.118],
+  [0.068, 0.0],
+  [0.072, 0.014],
+  [0.048, 0.028],
+  [0.023, 0.048],
+  [0.038, 0.082],
+  [0.022, 0.112],
+  [0.032, 0.132],
+  [0.074, 0.172],
+  [0.084, 0.228],
+  [0.092, 0.268],
+  [0.084, 0.275],
+  [0.075, 0.268],
+  [0.066, 0.184],
+  [0.0, 0.155],
 ];
+
+const PEDESTAL_HEIGHT = 0.22;
+const RING_RADIUS = 0.72;
 
 export class ChaliceCarouselRig {
   public readonly group = new THREE.Group();
@@ -63,6 +68,8 @@ export class ChaliceCarouselRig {
   private readonly peekBeamMat: THREE.ShaderMaterial;
   private readonly beadGroup = new THREE.Group();
 
+  private readonly sharedPedestalGeo: THREE.CylinderGeometry;
+  private readonly sharedPedestalTrimGeo: THREE.TorusGeometry;
   private readonly sharedBodyGeo: THREE.LatheGeometry;
   private readonly sharedBandGeo: THREE.CylinderGeometry;
   private readonly sharedLidGeo: THREE.CylinderGeometry;
@@ -83,91 +90,95 @@ export class ChaliceCarouselRig {
 
   constructor(textures: SanctumTextureLibrary, particles: ParticleSystem) {
     this.particles = particles;
-    this.group.name = "ChaliceCarouselRig";
-    this.carousel.position.set(0, 0.01, 0);
+    this.group.name = "ImpluviumChalicePedestals";
+    this.carousel.position.set(0, 0, 0);
     this.group.add(this.carousel);
     this.group.add(this.beadGroup);
 
-    // Carousel bronze ring
-    const ringGeo = new THREE.RingGeometry(0.45, 0.63, 64);
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: "#A87932",
-      map: textures.hammeredBronze.map,
-      bumpMap: textures.hammeredBronze.bumpMap,
-      bumpScale: 0.012,
-      roughnessMap: textures.hammeredBronze.roughnessMap,
-      metalness: 0.62,
-      roughness: 0.34,
-    });
-    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-    ringMesh.rotation.x = -Math.PI / 2;
-    ringMesh.position.y = 0.002;
-    ringMesh.receiveShadow = true;
-    this.carousel.add(ringMesh);
-
-    const ringEdgeGeo = new THREE.TorusGeometry(0.63, 0.009, 8, 64);
-    const ringEdge = new THREE.Mesh(ringEdgeGeo, ringMat);
-    ringEdge.rotation.x = Math.PI / 2;
-    ringEdge.position.y = 0.005;
-    this.carousel.add(ringEdge);
-
-    // Shared Chalice Geometries
+    // Shared Wet Basalt Pedestal + Hero Benin-Bronze Chalice Geometries
+    this.sharedPedestalGeo = new THREE.CylinderGeometry(0.115, 0.145, PEDESTAL_HEIGHT + 0.16, 8);
+    this.sharedPedestalTrimGeo = new THREE.TorusGeometry(0.116, 0.008, 10, 32);
     this.sharedBodyGeo = new THREE.LatheGeometry(
       CHALICE_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)),
       48,
     );
-    this.sharedBandGeo = new THREE.CylinderGeometry(0.061, 0.058, 0.028, 36, 1, true);
-    this.sharedLidGeo = new THREE.CylinderGeometry(0.066, 0.072, 0.02, 24);
-    this.sharedLiquidGeo = new THREE.CircleGeometry(0.056, 32);
-    this.sharedMistGeo = new THREE.CylinderGeometry(0.058, 0.044, 0.065, 24, 1, true);
-    this.sharedHaloGeo = new THREE.RingGeometry(0.06, 0.078, 32);
+    this.sharedBandGeo = new THREE.CylinderGeometry(0.081, 0.077, 0.036, 36, 1, true);
+    this.sharedLidGeo = new THREE.CylinderGeometry(0.086, 0.094, 0.026, 24);
+    this.sharedLiquidGeo = new THREE.CircleGeometry(0.074, 32);
+    this.sharedMistGeo = new THREE.CylinderGeometry(0.076, 0.058, 0.085, 24, 1, true);
+    this.sharedHaloGeo = new THREE.RingGeometry(0.145, 0.175, 36);
 
-    const radius = 0.54;
-    const contactShadowGeo = new THREE.PlaneGeometry(0.165, 0.165);
-    const contactShadowMat = new THREE.MeshBasicMaterial({
-      map: textures.contactShadow,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
+    const wetPedestalMat = new THREE.MeshPhysicalMaterial({
+      color: "#323740",
+      map: textures.wetBasalt,
+      bumpMap: textures.wetBasalt,
+      bumpScale: 0.02,
+      roughness: 0.18,
+      metalness: 0.1,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.07,
+      envMapIntensity: 1.25,
     });
+
+    const trimBronzeMat = new THREE.MeshStandardMaterial({
+      color: "#E8BC64",
+      map: textures.beninBronzePhoto,
+      metalness: 0.86,
+      roughness: 0.24,
+    });
+
     for (let i = 0; i < 6; i++) {
-      // Slot 0 starts facing +Z (theta = 0 at sin=0, cos=1)
+      // Slot 0 starts facing +Z toward the viewer
       const theta = (i / 6) * Math.PI * 2;
-      const sx = Math.sin(theta) * radius;
-      const sz = Math.cos(theta) * radius;
+      const sx = Math.sin(theta) * RING_RADIUS;
+      const sz = Math.cos(theta) * RING_RADIUS;
 
       const root = new THREE.Group();
       root.position.set(sx, 0, sz);
       this.carousel.add(root);
 
-      const shadowDisc = new THREE.Mesh(contactShadowGeo, contactShadowMat);
-      shadowDisc.rotation.x = -Math.PI / 2;
-      shadowDisc.position.y = 0.0025;
-      root.add(shadowDisc);
-
+      // Glowing water ripple halo right at the mirror surface around the basalt pedestal
       const haloMat = new THREE.MeshBasicMaterial({
-        color: i === 0 ? "#FFE8A3" : "#B68D4C",
+        color: i === 0 ? "#FFE8A3" : "#7B92B4",
         transparent: true,
-        opacity: i === 0 ? 0.78 : 0.25,
+        opacity: i === 0 ? 0.85 : 0.28,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
       const haloMesh = new THREE.Mesh(this.sharedHaloGeo, haloMat);
       haloMesh.rotation.x = -Math.PI / 2;
-      haloMesh.position.y = 0.004;
+      haloMesh.position.y = 0.005;
       root.add(haloMesh);
 
+      // Wet basalt stone pedestal that rises out of the water
+      const pedestalGroup = new THREE.Group();
+      root.add(pedestalGroup);
+
+      const pedMesh = new THREE.Mesh(this.sharedPedestalGeo, wetPedestalMat);
+      pedMesh.position.y = (PEDESTAL_HEIGHT - 0.16) * 0.5;
+      pedMesh.rotation.y = Math.PI / 8;
+      pedMesh.castShadow = true;
+      pedMesh.receiveShadow = true;
+      pedestalGroup.add(pedMesh);
+
+      const trimMesh = new THREE.Mesh(this.sharedPedestalTrimGeo, trimBronzeMat);
+      trimMesh.rotation.x = Math.PI / 2;
+      trimMesh.position.y = PEDESTAL_HEIGHT - 0.006;
+      pedestalGroup.add(trimMesh);
+
+      // Hero hammered Benin-bronze chalice atop the basalt pedestal
       const chaliceRig = new THREE.Group();
-      root.add(chaliceRig);
+      chaliceRig.position.y = PEDESTAL_HEIGHT;
+      pedestalGroup.add(chaliceRig);
 
       const bodyMat = new THREE.MeshStandardMaterial({
-        color: "#A8793A",
-        map: textures.hammeredBronze.map,
-        bumpMap: textures.hammeredBronze.bumpMap,
-        bumpScale: 0.018,
+        color: "#F0C878",
+        map: textures.beninBronzePhoto,
+        bumpMap: textures.beninBronzePhoto,
+        bumpScale: 0.02,
         roughnessMap: textures.hammeredBronze.roughnessMap,
-        metalness: 0.72,
-        roughness: 0.34,
+        metalness: 0.85,
+        roughness: 0.24,
         transparent: false,
         opacity: 1.0,
       });
@@ -177,42 +188,44 @@ export class ChaliceCarouselRig {
       chaliceRig.add(bodyMesh);
 
       const bandMat = new THREE.MeshStandardMaterial({
-        color: "#4A3118",
+        color: "#5C3918",
         bumpMap: textures.yorubaBandBump,
-        bumpScale: 0.018,
-        metalness: 0.55,
-        roughness: 0.42,
+        bumpScale: 0.02,
+        metalness: 0.65,
+        roughness: 0.35,
         transparent: false,
         opacity: 1.0,
       });
       const bandMesh = new THREE.Mesh(this.sharedBandGeo, bandMat);
-      bandMesh.position.y = 0.156;
+      bandMesh.position.y = 0.205;
       chaliceRig.add(bandMesh);
 
       const liquidMat = createChaliceLiquidMaterial(false);
       const liquidMesh = new THREE.Mesh(this.sharedLiquidGeo, liquidMat);
       liquidMesh.rotation.x = -Math.PI / 2;
-      liquidMesh.position.y = 0.184;
+      liquidMesh.position.y = 0.242;
       liquidMesh.visible = false;
       chaliceRig.add(liquidMesh);
 
       const mistMat = createEncryptedMistMaterial();
       const mistMesh = new THREE.Mesh(this.sharedMistGeo, mistMat);
-      mistMesh.position.y = 0.205;
+      mistMesh.position.y = 0.27;
       mistMesh.visible = false;
       chaliceRig.add(mistMesh);
 
+      // Crimson-black obsidian wax seal lid with glowing Odù strokes
       const lidGroup = new THREE.Group();
-      lidGroup.position.y = 0.214;
+      lidGroup.position.y = 0.28;
       const lidMat = new THREE.MeshStandardMaterial({
+        color: "#5B1418",
         map: textures.obsidianSeal.map,
         bumpMap: textures.obsidianSeal.bumpMap,
-        bumpScale: 0.014,
+        bumpScale: 0.016,
         emissiveMap: textures.obsidianSeal.emissiveMap,
-        emissive: new THREE.Color("#E8B954"),
-        emissiveIntensity: 0.45,
-        roughness: 0.52,
-        metalness: 0.22,
+        emissive: new THREE.Color("#F5C156"),
+        emissiveIntensity: 0.72,
+        roughness: 0.36,
+        metalness: 0.24,
         transparent: false,
         opacity: 1.0,
       });
@@ -224,6 +237,7 @@ export class ChaliceCarouselRig {
       this.units.push({
         slotIndex: i,
         root,
+        pedestalGroup,
         chaliceRig,
         bodyMesh,
         bodyMat,
@@ -244,11 +258,11 @@ export class ChaliceCarouselRig {
       });
     }
 
-    // Golden X-ray Peek Beam cone above the central active pedestal
-    const beamGeo = new THREE.CylinderGeometry(0.03, 0.12, 0.42, 32, 1, true);
+    // Golden X-ray Peek Beam cone descending onto the raised active chalice
+    const beamGeo = new THREE.CylinderGeometry(0.045, 0.16, 0.62, 32, 1, true);
     this.peekBeamMat = createPeekBeamMaterial();
     this.peekBeamMesh = new THREE.Mesh(beamGeo, this.peekBeamMat);
-    this.peekBeamMesh.position.set(0, 0.26, 0);
+    this.peekBeamMesh.position.set(0, 0.56, RING_RADIUS);
     this.peekBeamMesh.visible = false;
     this.group.add(this.peekBeamMesh);
 
@@ -256,14 +270,20 @@ export class ChaliceCarouselRig {
   }
 
   public getActivePedestalWorldPos(): THREE.Vector3 {
-    return new THREE.Vector3(0, 0.21, 0);
+    const u = this.units[this.activeIndex];
+    if (u) {
+      const wp = new THREE.Vector3();
+      u.chaliceRig.getWorldPosition(wp);
+      wp.y += 0.22;
+      return wp;
+    }
+    return new THREE.Vector3(0, 0.45, RING_RADIUS);
   }
 
   public alignSlot(index: number, liftToPedestal: boolean): void {
     const clamped = Math.max(0, Math.min(5, index));
     this.activeIndex = clamped;
     const baseTarget = -(clamped / 6) * Math.PI * 2;
-    // Keep target angle continuous with any shuffle spins
     const turns = Math.round((this.targetCarouselAngle - baseTarget) / (Math.PI * 2));
     this.targetCarouselAngle = baseTarget + turns * Math.PI * 2;
 
@@ -282,7 +302,6 @@ export class ChaliceCarouselRig {
   }
 
   public playChamberLoad(venomCount: number, nectarCount: number): void {
-    // Reset all 6 chalices to SEALED
     for (const u of this.units) {
       u.state = "SEALED";
       u.peekedSecret = null;
@@ -290,7 +309,7 @@ export class ChaliceCarouselRig {
       u.tiltAngle = 0;
       u.tiltTarget = 0;
       u.lidGroup.visible = true;
-      u.lidGroup.position.y = 0.214;
+      u.lidGroup.position.y = 0.28;
       u.liquidMesh.visible = false;
       u.mistMesh.visible = false;
       u.bodyMat.opacity = 1;
@@ -302,7 +321,6 @@ export class ChaliceCarouselRig {
       this.refreshUnitHalo(u);
     }
 
-    // Clear old beads
     while (this.beadGroup.children.length > 0) {
       const c = this.beadGroup.children[0] as THREE.Mesh;
       this.beadGroup.remove(c);
@@ -312,18 +330,18 @@ export class ChaliceCarouselRig {
     this.loadBeads = [];
 
     const total = venomCount + nectarCount;
-    const beadGeo = new THREE.SphereGeometry(0.019, 16, 16);
+    const beadGeo = new THREE.SphereGeometry(0.024, 16, 16);
     for (let i = 0; i < total; i++) {
       const isVenom = i < venomCount;
       const mat = new THREE.MeshStandardMaterial({
         color: isVenom ? "#00E676" : "#F5A623",
         emissive: isVenom ? "#00FFA3" : "#FFD166",
-        emissiveIntensity: 1.7,
-        roughness: 0.25,
+        emissiveIntensity: 1.8,
+        roughness: 0.2,
       });
       const mesh = new THREE.Mesh(beadGeo.clone(), mat);
       const ang = (i / total) * Math.PI * 2;
-      const startPos = new THREE.Vector3(Math.cos(ang) * 0.045, 0.032, 0.25 + Math.sin(ang) * 0.045);
+      const startPos = new THREE.Vector3(Math.cos(ang) * 0.12, 0.58, Math.sin(ang) * 0.12);
       mesh.position.copy(startPos);
       this.beadGroup.add(mesh);
       this.loadBeads.push({ mesh, targetSlot: i % 6, startPos });
@@ -332,7 +350,6 @@ export class ChaliceCarouselRig {
 
     this.loadBeadTimer = 1.65;
     this.activeIndex = 0;
-    // Dramatic 720-degree shuffle rotation
     this.targetCarouselAngle += Math.PI * 4;
     this.spinBoost = 1.0;
   }
@@ -375,7 +392,6 @@ export class ChaliceCarouselRig {
       u.tiltTarget = 0;
     } else {
       u.state = isVenom ? "REVEALED_VENOM" : "REVEALED_NECTAR";
-      // Tilt chalice toward whoever drinks it
       const drinkerIsPlayer = isOracleActor ? !targetSelf : targetSelf;
       u.tiltTarget = drinkerIsPlayer ? 0.34 : -0.34;
     }
@@ -383,7 +399,7 @@ export class ChaliceCarouselRig {
 
     const worldPos = new THREE.Vector3();
     u.chaliceRig.getWorldPosition(worldPos);
-    const lidOrigin = worldPos.clone().add(new THREE.Vector3(0, 0.21, 0));
+    const lidOrigin = worldPos.clone().add(new THREE.Vector3(0, 0.28, 0));
     this.particles.burstObsidianShards(lidOrigin);
     this.particles.burstReveal(lidOrigin, isVenom);
   }
@@ -408,50 +424,49 @@ export class ChaliceCarouselRig {
   private refreshUnitHalo(u: ChaliceUnit): void {
     if (u.state === "REVEALED_VENOM" || u.state === "SHATTERED_VENOM") {
       u.haloMat.color.set("#00E676");
-      u.haloMat.opacity = 0.22;
+      u.haloMat.opacity = 0.25;
       return;
     }
     if (u.state === "REVEALED_NECTAR" || u.state === "SHATTERED_NECTAR") {
       u.haloMat.color.set("#F5A623");
-      u.haloMat.opacity = 0.22;
+      u.haloMat.opacity = 0.25;
       return;
     }
     if (u.peekedSecret !== null) {
       u.haloMat.color.set(u.peekedSecret ? "#00FFA3" : "#FFD166");
-      u.haloMat.opacity = 0.92;
+      u.haloMat.opacity = 0.95;
       return;
     }
     if (u.slotIndex === this.activeIndex) {
       u.haloMat.color.set("#FFE8A3");
-      u.haloMat.opacity = 0.85;
+      u.haloMat.opacity = 0.88;
     } else {
-      u.haloMat.color.set("#B68D4C");
-      u.haloMat.opacity = 0.25;
+      u.haloMat.color.set("#7B92B4");
+      u.haloMat.opacity = 0.26;
     }
   }
 
   public update(dt: number, time: number): void {
-    // Carousel damping
     const rotLambda = this.spinBoost > 0.05 ? 2.4 : 5.2;
     this.carouselAngle += (this.targetCarouselAngle - this.carouselAngle) * (1 - Math.exp(-rotLambda * dt));
     this.carousel.rotation.y = this.carouselAngle;
     this.spinBoost = Math.max(0, this.spinBoost - dt * 0.55);
 
-    // Bead loading animation
+    // Bead drop animation into the 6 water-pedestal chalices
     if (this.loadBeadTimer > 0) {
       this.loadBeadTimer = Math.max(0, this.loadBeadTimer - dt);
       const progress = 1 - this.loadBeadTimer / 1.65;
       for (const b of this.loadBeads) {
-        if (progress < 0.45) {
-          b.mesh.position.y = b.startPos.y + Math.sin(time * 8 + b.targetSlot) * 0.004;
+        if (progress < 0.4) {
+          b.mesh.position.y = b.startPos.y + Math.sin(time * 8 + b.targetSlot) * 0.012;
         } else {
-          const arcT = Math.min(1, (progress - 0.45) / 0.5);
+          const arcT = Math.min(1, (progress - 0.4) / 0.55);
           const u = this.units[b.targetSlot];
           const dest = new THREE.Vector3();
           u.chaliceRig.getWorldPosition(dest);
-          dest.y += 0.22;
+          dest.y += 0.29;
           b.mesh.position.lerpVectors(b.startPos, dest, arcT);
-          b.mesh.position.y += Math.sin(arcT * Math.PI) * 0.16;
+          b.mesh.position.y += Math.sin(arcT * Math.PI) * 0.18;
           b.mesh.scale.setScalar(1 - arcT * 0.7);
         }
       }
@@ -476,7 +491,7 @@ export class ChaliceCarouselRig {
       if (u) {
         const worldPos = new THREE.Vector3();
         u.chaliceRig.getWorldPosition(worldPos);
-        this.peekBeamMesh.position.set(worldPos.x, worldPos.y + 0.24, worldPos.z);
+        this.peekBeamMesh.position.set(worldPos.x, worldPos.y + 0.3, worldPos.z);
 
         const xrayOpacity = this.peekTimer > 0.35 ? 0.22 : 0.22 + (1 - this.peekTimer / 0.35) * 0.78;
         u.bodyMat.transparent = xrayOpacity < 0.99;
@@ -502,41 +517,29 @@ export class ChaliceCarouselRig {
       }
     }
 
-    // Per-chalice lifting, tilting & shader updates
+    // Per-pedestal elevation out of the mirror pool + chalice tilt & shader updates
+    const damp = 1 - Math.exp(-6.0 * dt);
     for (const u of this.units) {
-      // If lifted onto the center pedestal, counter-offset root position inside carousel local space
-      let targetLocalX = 0;
-      let targetLocalY = 0;
-      let targetLocalZ = 0;
-
-      if (u.lifted) {
-        // World origin (0, 0.025, 0) transformed into root's local frame (root sits at baseSlotPos in carousel)
-        targetLocalX = -u.baseSlotPos.x;
-        targetLocalY = 0.028;
-        targetLocalZ = -u.baseSlotPos.z;
-      }
-
-      const damp = 1 - Math.exp(-6.5 * dt);
-      u.chaliceRig.position.x += (targetLocalX - u.chaliceRig.position.x) * damp;
-      u.chaliceRig.position.y += (targetLocalY - u.chaliceRig.position.y) * damp;
-      u.chaliceRig.position.z += (targetLocalZ - u.chaliceRig.position.z) * damp;
+      const isActive = u.slotIndex === this.activeIndex;
+      const spinDip = this.spinBoost > 0.05 ? -0.05 * Math.sin(time * 5 + u.slotIndex) : 0;
+      const targetPedY = u.lifted ? 0.16 : isActive ? 0.08 : 0.0;
+      u.pedestalGroup.position.y += (targetPedY + spinDip - u.pedestalGroup.position.y) * damp;
 
       u.tiltAngle += (u.tiltTarget - u.tiltAngle) * damp;
       u.chaliceRig.rotation.x = u.tiltAngle;
 
-      // Update shaders (keep sealed mist hidden at rest so chalices stay razor-sharp, show only during decrypt)
-      const dec = this.isDecrypting && u.slotIndex === this.activeIndex ? 1.0 : 0.0;
+      const dec = this.isDecrypting && isActive ? 1.0 : 0.0;
       u.mistMat.uniforms.uTime.value = time + u.slotIndex * 1.7;
       u.mistMat.uniforms.uHover.value = 0.0;
       u.mistMat.uniforms.uDecrypting.value += (dec - u.mistMat.uniforms.uDecrypting.value) * damp;
       u.mistMesh.visible = u.state === "SEALED" && u.mistMat.uniforms.uDecrypting.value > 0.05;
 
-      if (this.isDecrypting && u.slotIndex === this.activeIndex && u.lidGroup.visible) {
-        u.lidMat.emissiveIntensity = 1.45 + Math.sin(time * 16) * 0.45;
-        u.lidGroup.position.x = Math.sin(time * 42) * 0.0022;
-        u.lidGroup.position.z = Math.cos(time * 37) * 0.0022;
+      if (this.isDecrypting && isActive && u.lidGroup.visible) {
+        u.lidMat.emissiveIntensity = 1.65 + Math.sin(time * 16) * 0.45;
+        u.lidGroup.position.x = Math.sin(time * 42) * 0.003;
+        u.lidGroup.position.z = Math.cos(time * 37) * 0.003;
       } else {
-        u.lidMat.emissiveIntensity = u.slotIndex === this.activeIndex ? 0.65 : 0.35;
+        u.lidMat.emissiveIntensity = isActive ? 0.85 : 0.45;
         u.lidGroup.position.x = 0;
         u.lidGroup.position.z = 0;
       }
@@ -547,6 +550,8 @@ export class ChaliceCarouselRig {
   }
 
   public dispose(): void {
+    this.sharedPedestalGeo.dispose();
+    this.sharedPedestalTrimGeo.dispose();
     this.sharedBodyGeo.dispose();
     this.sharedBandGeo.dispose();
     this.sharedLidGeo.dispose();
