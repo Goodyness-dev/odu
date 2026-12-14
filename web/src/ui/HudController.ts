@@ -100,6 +100,18 @@ export class HudController {
   private telLogEl!: HTMLElement;
   private relayerToggleBtn!: HTMLButtonElement;
   private relayerBalEl!: HTMLElement;
+  private oddsBarEl!: HTMLElement;
+  private oddsPctEl!: HTMLElement;
+  private oddsCountsEl!: HTMLElement;
+  private oddsFillEl!: HTMLElement;
+  private oddsSlotsEl!: HTMLElement;
+  private turnBannerEl!: HTMLElement;
+  private liveProofEl!: HTMLElement;
+  private liveProofAclEl!: HTMLElement;
+  private liveProofHandleEl!: HTMLElement;
+  private liveProofLinksEl!: HTMLElement;
+  private playerPanelEl!: HTMLElement;
+  private oraclePanelEl!: HTMLElement;
 
   private currentMatchId = "";
 
@@ -130,6 +142,20 @@ export class HudController {
         </div>
       </div>
 
+      <div class="suspense-odds-bar hidden" id="suspense-odds-bar">
+        <div class="odds-top-row">
+          <span class="turn-badge player-turn" id="turn-banner">YOUR TURN</span>
+          <span class="odds-risk-pct" id="odds-pct">33% VENOM RISK</span>
+          <span class="odds-counts" id="odds-counts">
+            <strong class="v-cnt">2 VENOM</strong> • <strong class="n-cnt">4 NECTAR</strong>
+          </span>
+        </div>
+        <div class="odds-meter-track">
+          <div class="odds-meter-fill" id="odds-fill" style="width:33%"></div>
+        </div>
+        <div class="odds-slots-row" id="odds-slots"></div>
+      </div>
+
       <div class="status-whisper" id="status-whisper">Connect Sepolia wallet or preview in 3D.</div>
 
       <div class="life-panel player" id="panel-player">
@@ -152,8 +178,16 @@ export class HudController {
           <span class="telemetry-val" id="tel-network">Local 3D Preview</span>
         </div>
         <div class="telemetry-row">
-          <span class="telemetry-label">Sepolia Contract</span>
+          <span class="telemetry-label">Sepolia Contract (Verified v2)</span>
           <span class="telemetry-val" id="tel-contract">Not connected</span>
+        </div>
+        <div class="telemetry-row">
+          <span class="telemetry-label">Zama Sepolia Coprocessor (Verified)</span>
+          <span class="telemetry-val" style="font-size:0.66rem; line-height:1.45;">
+            ACL: <a class="telemetry-link" target="_blank" rel="noopener" href="https://sepolia.etherscan.io/address/0xf0Ffdc93b7E186bC2f8CB3dAA75D86d1930A433D">0xf0Ffdc...433D</a><br/>
+            FHEVM: <a class="telemetry-link" target="_blank" rel="noopener" href="https://sepolia.etherscan.io/address/0x92C920834Ec8941d2C77D188936E1f7A6f49c127">0x92C920...c127</a><br/>
+            KMS: <a class="telemetry-link" target="_blank" rel="noopener" href="https://sepolia.etherscan.io/address/0xbE0E383937d564D7FF0BC3b46c51f0bF8d5C311A">0xbE0E38...311A</a>
+          </span>
         </div>
         <div class="telemetry-row">
           <span class="telemetry-label">Last Transaction</span>
@@ -186,6 +220,16 @@ export class HudController {
         </div>
 
         <div class="telemetry-log" id="tel-log"></div>
+      </div>
+
+      <div class="live-proof-ribbon hud-interactive hidden" id="live-proof-ribbon">
+        <div class="live-proof-head">
+          <span class="live-proof-dot"></span>
+          <span class="live-proof-title">LIVE FHEVM PROOF</span>
+          <span class="acl-badge" id="live-proof-acl">LOCKED</span>
+        </div>
+        <div class="live-proof-handle" id="live-proof-handle">Cup #1 ebool: 0x0000...</div>
+        <div class="live-proof-links" id="live-proof-links"></div>
       </div>
 
       <div class="action-bar hud-interactive hidden" id="action-bar">
@@ -233,6 +277,15 @@ export class HudController {
             Six Benin-bronze chalices. Encrypted Venom and Sacred Nectar shuffled in FHEVM ciphertext.
             Drink to earn extra turns, force the Oracle to sip, or invoke the Oracle's Eye to peek past the seal.
           </p>
+
+          <div class="title-proof-bar">
+            <span>✓ Verified Sepolia v2:</span>
+            <a class="telemetry-link" target="_blank" rel="noopener" href="https://sepolia.etherscan.io/address/0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5#code">0x3792...B9A5 ↗</a>
+            <span>•</span>
+            <a class="telemetry-link" target="_blank" rel="noopener" href="https://sepolia.etherscan.io/tx/0x9fc67a7cd792d5fec3d210cd008c5fed02c1189f2663cb3581dab8fdf2108d73">Deploy Tx ↗</a>
+            <span>•</span>
+            <span>8/8 FHE Tests</span>
+          </div>
 
           <div class="card-actions">
             <button class="ritual-btn primary ${defaults.resumeMatchId ? "" : "hidden"}" id="btn-resume-match">
@@ -364,6 +417,18 @@ export class HudController {
     this.telLogEl = this.q("#tel-log");
     this.relayerToggleBtn = this.q("#btn-relayer-toggle") as HTMLButtonElement;
     this.relayerBalEl = this.q("#relayer-bal");
+    this.oddsBarEl = this.q("#suspense-odds-bar");
+    this.oddsPctEl = this.q("#odds-pct");
+    this.oddsCountsEl = this.q("#odds-counts");
+    this.oddsFillEl = this.q("#odds-fill");
+    this.oddsSlotsEl = this.q("#odds-slots");
+    this.turnBannerEl = this.q("#turn-banner");
+    this.liveProofEl = this.q("#live-proof-ribbon");
+    this.liveProofAclEl = this.q("#live-proof-acl");
+    this.liveProofHandleEl = this.q("#live-proof-handle");
+    this.liveProofLinksEl = this.q("#live-proof-links");
+    this.playerPanelEl = this.q("#panel-player");
+    this.oraclePanelEl = this.q("#panel-oracle");
 
     const strip = this.q("#artifact-strip");
     (["oraclesEye", "shatter", "bloodOath", "antidote"] as ArtifactId[]).forEach((id) => {
@@ -512,6 +577,89 @@ export class HudController {
 
     const inTitle = state.phase === "TITLE";
     this.titleOverlayEl.classList.toggle("hidden", !inTitle);
+    this.roundPillEl.classList.toggle("hidden", inTitle);
+    this.modePillEl.classList.toggle("hidden", inTitle);
+    this.whisperEl.classList.toggle("hidden", inTitle);
+    this.playerPanelEl.classList.toggle("hidden", inTitle);
+    this.oraclePanelEl.classList.toggle("hidden", inTitle);
+    this.oddsBarEl.classList.toggle("hidden", inTitle);
+    this.liveProofEl.classList.toggle("hidden", inTitle);
+
+    // High-Suspense Chamber Odds Meter & Active Turn Banner
+    const venomPct = sealedLeft > 0 ? Math.round((state.remainingVenom / sealedLeft) * 100) : 0;
+    const riskTier = venomPct >= 66 ? "lethal" : venomPct >= 50 ? "high" : "calm";
+    const riskWord =
+      venomPct >= 100
+        ? "100% GUARANTEED VENOM!"
+        : venomPct === 0 && sealedLeft > 0
+          ? "0% VENOM • 100% SAFE NECTAR"
+          : venomPct >= 66
+            ? `${venomPct}% LETHAL VENOM RISK`
+            : `${venomPct}% VENOM RISK`;
+    this.oddsPctEl.textContent = riskWord;
+    this.oddsPctEl.className = `odds-risk-pct ${riskTier}`;
+    this.oddsCountsEl.innerHTML = `<strong class="v-cnt">${state.remainingVenom} VENOM</strong> • <strong class="n-cnt">${nectarLeft} NECTAR</strong> <span class="sealed-cnt">(${sealedLeft} LEFT)</span>`;
+    this.oddsFillEl.style.width = `${venomPct}%`;
+    this.oddsFillEl.className = `odds-meter-fill ${riskTier}`;
+
+    const isPlayerActive = state.phase === "PLAYER_TURN";
+    const isOracleActive = state.phase === "ORACLE_TURN";
+    this.playerPanelEl.classList.toggle("active-turn", isPlayerActive);
+    this.oraclePanelEl.classList.toggle("active-turn", isOracleActive);
+
+    if (state.waitingForOpponent) {
+      this.turnBannerEl.textContent = "WAITING FOR RIVAL";
+      this.turnBannerEl.className = "turn-badge waiting-turn";
+    } else if (isPlayerActive) {
+      this.turnBannerEl.textContent = "⚡ YOUR TURN";
+      this.turnBannerEl.className = "turn-badge player-turn";
+    } else if (isOracleActive) {
+      this.turnBannerEl.textContent = `👁 ${state.rivalLabel.toUpperCase()} TURN`;
+      this.turnBannerEl.className = "turn-badge oracle-turn";
+    } else if (state.phase === "DECRYPTING") {
+      this.turnBannerEl.textContent = "🔐 KMS DECRYPTING";
+      this.turnBannerEl.className = "turn-badge decrypt-turn";
+    } else if (state.phase === "REVEALING") {
+      this.turnBannerEl.textContent = "⚡ FATE UNSEALED";
+      this.turnBannerEl.className = "turn-badge decrypt-turn";
+    } else {
+      this.turnBannerEl.textContent = `ROUND ${state.reloadCount || 1}`;
+      this.turnBannerEl.className = "turn-badge waiting-turn";
+    }
+
+    this.oddsSlotsEl.innerHTML = [0, 1, 2, 3, 4, 5]
+      .map((i) => {
+        const st = state.slotStates[i] ?? "SEALED";
+        const isCurr = i === state.cursor && sealedLeft > 0 && state.phase !== "FINISHED";
+        if (st === "REVEALED_VENOM" || st === "SHATTERED_VENOM") {
+          return `<span class="chamber-pip used-venom" title="Cup #${i + 1}: Venom">#${i + 1} ☠</span>`;
+        }
+        if (st === "REVEALED_NECTAR" || st === "SHATTERED_NECTAR") {
+          return `<span class="chamber-pip used-nectar" title="Cup #${i + 1}: Nectar">#${i + 1} ✦</span>`;
+        }
+        return `<span class="chamber-pip ${isCurr ? "active-cup" : "sealed-cup"}" title="Cup #${i + 1}: Encrypted ebool">#${i + 1} ${isCurr ? "◉" : "🔒"}</span>`;
+      })
+      .join("");
+
+    // Always-Visible Live FHEVM Proof Ribbon (bottom-left)
+    const activeH = state.activeHandle || "0x0000000000000000";
+    const shortActiveH =
+      activeH.length > 20 ? `${activeH.slice(0, 12)}...${activeH.slice(-8)}` : activeH;
+    this.liveProofHandleEl.textContent = `Cup #${Math.min(6, state.cursor + 1)} ebool: ${shortActiveH}`;
+    this.liveProofAclEl.textContent = state.aclStatus;
+    this.liveProofAclEl.className = "acl-badge";
+    if (state.aclStatus.includes("PRIVATE")) this.liveProofAclEl.classList.add("private");
+    else if (state.aclStatus.includes("VERIFIED") && !state.pendingManualResolve) {
+      this.liveProofAclEl.classList.add(state.whisperTone === "venom" ? "venom" : "nectar");
+    }
+
+    const contractAddr = state.contractAddress || "0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5";
+    const txPart = state.lastTxHash
+      ? ` • <a class="telemetry-link" target="_blank" rel="noopener" href="https://sepolia.etherscan.io/tx/${state.lastTxHash}">Tx ${state.lastTxHash.slice(0, 8)}... ↗</a>`
+      : state.networkMode === "LOCAL"
+        ? " • Mock FHE Preview"
+        : "";
+    this.liveProofLinksEl.innerHTML = `<a class="telemetry-link" target="_blank" rel="noopener" href="https://sepolia.etherscan.io/address/${contractAddr}#code">Contract ${contractAddr.slice(0, 6)}...${contractAddr.slice(-4)} ↗</a> • <a class="telemetry-link" target="_blank" rel="noopener" href="https://sepolia.etherscan.io/address/${contractAddr}#readContract">Verify Storage ↗</a>${txPart}`;
 
     const isFinished = state.phase === "FINISHED";
     this.finishOverlayEl.classList.toggle("hidden", !isFinished);

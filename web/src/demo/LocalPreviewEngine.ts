@@ -256,6 +256,7 @@ export class LocalPreviewEngine {
     let dmg = 0;
     let nextTurn: "PLAYER" | "ORACLE" = actor;
 
+    let hitPlayerOnVenom = false;
     if (!isShatter) {
       const potentialDmg = this.state.doubleDamageActive ? 2 : 1;
       this.state.doubleDamageActive = false;
@@ -263,6 +264,7 @@ export class LocalPreviewEngine {
       if (isVenom) {
         dmg = potentialDmg;
         const hitPlayer = actor === "PLAYER" ? targetSelf : !targetSelf;
+        hitPlayerOnVenom = hitPlayer;
         if (hitPlayer) {
           this.state.playerHp = Math.max(0, this.state.playerHp - dmg);
         } else {
@@ -280,12 +282,12 @@ export class LocalPreviewEngine {
     this.state.cursor = idx + 1;
     this.state.whisperTone = isVenom ? "venom" : "nectar";
     this.state.whisper = isShatter
-      ? `Shattered! It held ${isVenom ? "VENOM" : "SACRED NECTAR"}.`
+      ? `Shattered! Cup #${idx + 1} held ${isVenom ? "VENOM" : "SACRED NECTAR"}.`
       : isVenom
-        ? `VENOM! ${dmg} Life Candle${dmg > 1 ? "s" : ""} extinguished.`
+        ? `VENOM! ${hitPlayerOnVenom ? "YOU" : "THE ORACLE"} lost ${dmg} Life Candle${dmg > 1 ? "s" : ""}!`
         : targetSelf
-          ? `SACRED NECTAR — ${actor === "PLAYER" ? "You keep" : "Oracle keeps"} the turn!`
-          : "SACRED NECTAR — Safe! Turn passes.";
+          ? `SACRED NECTAR! ${actor === "PLAYER" ? "You keep" : "The Oracle keeps"} the turn!`
+          : `SACRED NECTAR! Safe — now it is ${nextTurn === "ORACLE" ? "the Oracle's" : "YOUR"} turn.`;
 
     this.pushLog(
       `Slot #${idx + 1} (${isShatter ? "SHATTER" : "DRINK"}) -> ${isVenom ? "VENOM" : "NECTAR"} | HP ${this.state.playerHp}-${this.state.oracleHp}`,
@@ -330,11 +332,13 @@ export class LocalPreviewEngine {
   }
 
   private async runOracleTurn(): Promise<void> {
+    const totalLeft = 6 - this.state.cursor;
+    const remVenom = this.state.remainingVenom;
     this.state.phase = "ORACLE_TURN";
     this.state.whisperTone = "default";
-    this.state.whisper = "The Oracle calculates the remaining odds...";
+    this.state.whisper = `ORACLE'S TURN: Weighing public odds (${remVenom}V / ${totalLeft - remVenom}N left)...`;
     this.emit();
-    await sleep(1100);
+    await sleep(1400);
 
     if (this.state.oracleHp < 3 && this.oracleInv.antidote > 0) {
       this.oracleInv.antidote -= 1;
@@ -345,8 +349,6 @@ export class LocalPreviewEngine {
       await sleep(800);
     }
 
-    const totalLeft = 6 - this.state.cursor;
-    const remVenom = this.state.remainingVenom;
     let targetSelf = true;
 
     if (remVenom === 0) {

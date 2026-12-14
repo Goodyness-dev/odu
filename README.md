@@ -8,14 +8,47 @@
 ---
 
 ## Live Deployment (Sepolia)
-| | |
+| Deliverable | Live Link / On-Chain Identifier |
 | :--- | :--- |
-| **Live App** | [https://web-phi-wine-29.vercel.app](https://web-phi-wine-29.vercel.app) |
-| **Verified Contract (v2)** | [`0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5`](https://sepolia.etherscan.io/address/0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5#code) |
-| **3-Minute Demo Video** | *Coming soon* |
-| **X Thread** | *Coming soon* |
+| **Live Playable App** | [https://web-phi-wine-29.vercel.app](https://web-phi-wine-29.vercel.app) |
+| **Verified Sepolia Contract (v2)** | [`0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5`](https://sepolia.etherscan.io/address/0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5#code) |
+| **Sepolia v2 Deployment Tx** | [`0x9fc67a7cd792d5fec3d210cd008c5fed02c1189f2663cb3581dab8fdf2108d73`](https://sepolia.etherscan.io/tx/0x9fc67a7cd792d5fec3d210cd008c5fed02c1189f2663cb3581dab8fdf2108d73) (`21,806,638` gas) |
+| **Read Live `ebool` Handles on Etherscan** | [`getChaliceHandles(matchId)` on Sepolia Etherscan ↗](https://sepolia.etherscan.io/address/0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5#readContract) |
+| **Previous Verified Deployment (v1)** | [`0x8c46e29D3bFbb876878D3CD9605E3D68be81c7c3`](https://sepolia.etherscan.io/address/0x8c46e29D3bFbb876878D3CD9605E3D68be81c7c3#code) (tx [`0x6b7b8ba4...35db3142`](https://sepolia.etherscan.io/tx/0x6b7b8ba47a1313a16f31be9c17dc53a55c588db94fd0443d9674aadb35db3142)) |
 
-> v1 (`0x8c46e29D3bFbb876878D3CD9605E3D68be81c7c3`) is superseded. v2 keeps the identical ABI and fixes the Solo Oracle inventory bug + caches encrypted equality checks in the shuffle (see [Changelog](#v2-changelog)).
+---
+
+## Verifiable On-Chain & Cryptographic Proof (Judge Verification Guide)
+
+### 1. Verified Zama Sepolia FHEVM Coprocessor Configuration
+Verified directly via `npx hardhat fhevm check-fhevm-compatibility --network sepolia --address 0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5`:
+```json
+{
+  "Contract": "0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5",
+  "ACLAddress": "0xf0Ffdc93b7E186bC2f8CB3dAA75D86d1930A433D",
+  "CoprocessorAddress": "0x92C920834Ec8941d2C77D188936E1f7A6f49c127",
+  "KMSVerifierAddress": "0xbE0E383937d564D7FF0BC3b46c51f0bF8d5C311A"
+}
+```
+
+### 2. Verify Live Ciphertexts Yourself in 30 Seconds
+1. Play a round on [https://web-phi-wine-29.vercel.app](https://web-phi-wine-29.vercel.app) — the **bottom-left Live FHEVM Proof Ribbon** and top-right **FHE Proof** drawer stream your match ID, live `bytes32` `ebool` handles, ACL transitions (`LOCKED` → `PRIVATE PEEK (FHE.allow)` → `KMS PROOF VERIFIED`), and clickable Sepolia transaction hashes in real time.
+2. Open [`OraclesChalice` Read Contract on Sepolia Etherscan](https://sepolia.etherscan.io/address/0x37925EEf8f81cd8D1DD2FBd4Bf00947b72e2B9A5#readContract) and query `getChaliceHandles(matchId)` to inspect the 6 live encrypted `ebool` handles stored on-chain while `getSlotStates(matchId)` shows unplayed cups remain `0` (`SEALED`).
+
+### 3. Hardhat FHEVM Cryptographic Test Suite Receipt (`8/8 Passing`)
+```text
+  OraclesChalice (Zama FHEVM)
+    ✔ creates a Solo match with 3 HP, 2V/4N chamber, and guaranteed Oracle's Eye (118ms)
+    ✔ enforces ACL isolation on Oracle's Eye private FHE.allow peek (562ms)
+    ✔ rejects tampered cleartexts in FHE.checkSignatures and blocks proof replay (257ms)
+    ✔ preserves exact 2V/4N distribution across Reload 1 and escalates to 3V/3N on Reload 2 (519ms)
+    ✔ handles Nectar extra turn, Blood Oath 2x damage, Antidote heal, and Shatter (896ms)
+    ✔ enforces PvP turn rules, rejects self-join, and supports 5-minute timeout win (80ms)
+    ✔ only grants the Solo Oracle Bot items it can spend (Blood Oath / Antidote) (1153ms)
+    ✔ plays a complete Solo match vs. Oracle Bot all the way to FINISHED (1083ms)
+
+  8 passing (5s)
+```
 
 ---
 

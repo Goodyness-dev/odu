@@ -488,7 +488,9 @@ export class SepoliaGameEngine {
     this.state.aclStatus = "PUBLICLY DECRYPTABLE (KMS)";
     this.state.whisperTone = "default";
     this.state.whisper = isOracleActor
-      ? "The Oracle takes a chalice — querying Zama KMS threshold decryption..."
+      ? view.pendingTargetSelf
+        ? "ORACLE'S TURN: The Oracle drinks the chalice itself — querying Zama KMS..."
+        : "ORACLE'S TURN: The Oracle forces the chalice upon YOU — querying Zama KMS..."
       : "Querying Zama KMS threshold decryption for outcome & proof...";
 
     this.effects.onDecryptStart(actor, view.pendingTargetSelf, isShatter);
@@ -577,13 +579,14 @@ export class SepoliaGameEngine {
     this.state.playerHp = nextPlayerHp;
     this.state.oracleHp = nextRivalHp;
     this.state.whisperTone = payload.clearIsVenom ? "venom" : "nectar";
+    const hitPlayer = prevHp1 > nextPlayerHp;
     this.state.whisper = payload.isShatter
-      ? `Shattered! Chalice held ${payload.clearIsVenom ? "VENOM" : "SACRED NECTAR"}.`
+      ? `Shattered! Cup #${payload.cursor + 1} held ${payload.clearIsVenom ? "VENOM" : "SACRED NECTAR"}.`
       : payload.clearIsVenom
-        ? `VENOM! ${dmg} Life Candle${dmg > 1 ? "s" : ""} extinguished.`
+        ? `VENOM! ${hitPlayer ? "YOU" : "RIVAL"} lost ${dmg} Life Candle${dmg > 1 ? "s" : ""}!`
         : payload.targetSelf
-          ? "SACRED NECTAR — Extra turn granted!"
-          : "SACRED NECTAR — Safe! Turn passes.";
+          ? `SACRED NECTAR! ${payload.actor === "PLAYER" ? "Extra turn granted!" : "Rival keeps the turn!"}`
+          : "SACRED NECTAR! Safe — turn passes.";
 
     this.pushLog(
       `Slot #${payload.cursor + 1} verified -> ${payload.clearIsVenom ? "VENOM" : "NECTAR"} | HP ${nextPlayerHp}-${nextRivalHp}`,
