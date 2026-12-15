@@ -284,7 +284,7 @@ hud = new HudController(
         return;
       }
       try {
-        await sepoliaEngine.relayer.fundFromUser(w.signer, "0.005");
+        await sepoliaEngine.relayer.fundFromUser(w.signer, "0.02");
         await refreshRelayerStatus();
       } catch (err) {
         hud.setTitleError((err as Error).message);

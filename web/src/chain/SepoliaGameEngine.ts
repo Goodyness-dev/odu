@@ -28,8 +28,11 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => window.setTimeout(r, ms));
 }
 
-/** Minimum SepoliaETH needed to comfortably play a few FHEVM turns. */
-const MIN_PLAY_BALANCE_WEI = ethers.parseEther("0.003");
+/** Minimum SepoliaETH needed in the active signer to comfortably play a full FHEVM match. */
+const MIN_PLAY_BALANCE_WEI = ethers.parseEther("0.008");
+/** Threshold below which the 1-Click Session Wallet auto-requests a single top-up from MetaMask. */
+const SESSION_TOPUP_THRESHOLD_WEI = ethers.parseEther("0.012");
+const SESSION_TARGET_TOPUP_WEI = ethers.parseEther("0.025");
 
 export const SEPOLIA_FAUCET_URL = "https://cloud.google.com/application/web3/faucet/ethereum/sepolia";
 
@@ -151,18 +154,63 @@ export class SepoliaGameEngine {
     this.busy = false;
   }
 
+  private activeAddress(): string {
+    return (this.state.walletAddress || this.wallet?.address || "").toLowerCase();
+  }
+
   public async connect(contractAddress: string, rpcUrl: string): Promise<string> {
     if (!ethers.isAddress(contractAddress)) {
       throw new Error("Please enter a valid deployed Sepolia OraclesChalice contract address.");
     }
     this.rpcUrl = rpcUrl.trim();
     this.wallet = await connectSepoliaWallet(this.rpcUrl);
+
+    if (this.relayer.isEnabled()) {
+      // 1-Interaction Zero-Popup Session Wallet Mode!
+      const sessionAddr = this.relayer.getAddress();
+      let sessionBal = await this.relayer.getBalanceWei(this.rpcUrl);
+
+      if (sessionBal < SESSION_TOPUP_THRESHOLD_WEI) {
+        const mainBal = await this.wallet.provider.getBalance(this.wallet.address);
+        const reserveGas = ethers.parseEther("0.002");
+        if (mainBal <= reserveGas + ethers.parseEther("0.006")) {
+          throw new LowBalanceError(this.wallet.address, Number(ethers.formatEther(mainBal)).toFixed(4));
+        }
+        const needed = SESSION_TARGET_TOPUP_WEI - sessionBal;
+        const maxSend = mainBal - reserveGas;
+        const sendWei = needed < maxSend ? needed : maxSend;
+        const sendEthStr = Number(ethers.formatEther(sendWei)).toFixed(4);
+
+        this.state.phase = "LOADING";
+        this.state.whisperTone = "default";
+        this.state.whisper = `1-Time Session Deposit (${sendEthStr} SepoliaETH) — approve ONCE in MetaMask for zero popups all match!`;
+        this.emit();
+
+        const fundTx = await this.relayer.fundFromUser(this.wallet.signer, sendEthStr);
+        this.state.lastTxHash = fundTx;
+        this.pushLog(`Session Wallet funded (${sendEthStr} ETH, tx ${fundTx.slice(0, 10)}...) — zero popups active!`);
+        sessionBal = await this.relayer.getBalanceWei(this.rpcUrl);
+      }
+
+      const sessionSigner = this.relayer.getWallet(this.rpcUrl);
+      const sessionProvider = this.relayer.createEip1193Provider(this.rpcUrl);
+      this.contract = new ContractClient(contractAddress, sessionSigner, this.rpcUrl);
+      this.zama = new ZamaClient(sessionProvider, this.rpcUrl);
+      this.state.contractAddress = this.contract.address;
+      this.state.walletAddress = sessionAddr;
+      this.pushLog(
+        `1-Click Session active (${shortAddr(sessionAddr)}, ${Number(ethers.formatEther(sessionBal)).toFixed(4)} ETH).`,
+      );
+      this.emit();
+      return sessionAddr;
+    }
+
+    // Fallback: manual MetaMask signing mode (when user toggles Session Mode OFF)
     this.contract = new ContractClient(contractAddress, this.wallet.signer, this.rpcUrl);
     this.zama = new ZamaClient(window.ethereum, this.rpcUrl);
-
     this.state.contractAddress = this.contract.address;
     this.state.walletAddress = this.wallet.address;
-    this.pushLog(`Connected ${shortAddr(this.wallet.address)} on Sepolia.`);
+    this.pushLog(`Connected ${shortAddr(this.wallet.address)} on Sepolia (manual wallet signing).`);
     this.emit();
     return this.wallet.address;
   }
@@ -170,9 +218,12 @@ export class SepoliaGameEngine {
   /** Throws a friendly LowBalanceError (with faucet link in the UI) instead of a raw gas error. */
   private async assertPlayableBalance(): Promise<void> {
     if (!this.wallet) return;
-    const bal = await this.wallet.provider.getBalance(this.wallet.address);
+    const bal = this.relayer.isEnabled()
+      ? await this.relayer.getBalanceWei(this.rpcUrl)
+      : await this.wallet.provider.getBalance(this.wallet.address);
+    const addr = this.relayer.isEnabled() ? this.relayer.getAddress() : this.wallet.address;
     if (bal < MIN_PLAY_BALANCE_WEI) {
-      throw new LowBalanceError(this.wallet.address, Number(ethers.formatEther(bal)).toFixed(4));
+      throw new LowBalanceError(addr, Number(ethers.formatEther(bal)).toFixed(4));
     }
   }
 
@@ -331,7 +382,9 @@ export class SepoliaGameEngine {
         const handle = await this.contract.getActiveChaliceHandle(this.matchId);
         this.state.activeHandle = handle;
 
-        this.state.whisper = "Authorize EIP-712 permit to privately decrypt chalice...";
+        this.state.whisper = this.relayer.isEnabled()
+          ? "Session signing EIP-712 permit to privately decrypt chalice..."
+          : "Authorize EIP-712 permit to privately decrypt chalice...";
         this.emit();
 
         const isVenom = await this.zama.privatePeekBool(
@@ -388,7 +441,9 @@ export class SepoliaGameEngine {
       }
 
       if (id === "shatter") {
-        this.state.whisper = "Shattering seal on Sepolia — sign transaction...";
+        this.state.whisper = this.relayer.isEnabled()
+          ? "Shattering seal on Sepolia (zero-popup session)..."
+          : "Shattering seal on Sepolia — sign transaction...";
         this.emit();
         const txHash = await this.contract.useShatter(this.matchId);
         this.state.lastTxHash = txHash;
@@ -410,8 +465,12 @@ export class SepoliaGameEngine {
     try {
       this.state.whisperTone = "default";
       this.state.whisper = targetSelf
-        ? "Lifting chalice to your lips — sign Sepolia tx..."
-        : "Offering chalice to rival — sign Sepolia tx...";
+        ? this.relayer.isEnabled()
+          ? "Lifting chalice to your lips — committing on Sepolia..."
+          : "Lifting chalice to your lips — sign Sepolia tx..."
+        : this.relayer.isEnabled()
+          ? "Offering chalice to rival — committing on Sepolia..."
+          : "Offering chalice to rival — sign Sepolia tx...";
       this.emit();
 
       const txHash = await this.contract.drink(this.matchId, targetSelf);
@@ -477,7 +536,7 @@ export class SepoliaGameEngine {
     const isOracleActor = view.mode === 0 && view.pendingActor === ethers.ZeroAddress;
     const actor: "PLAYER" | "ORACLE" = isOracleActor
       ? "ORACLE"
-      : view.pendingActor.toLowerCase() === this.wallet?.address.toLowerCase()
+      : view.pendingActor.toLowerCase() === this.activeAddress()
         ? "PLAYER"
         : "ORACLE";
     const isShatter = view.pendingAction === 2;
@@ -639,7 +698,7 @@ export class SepoliaGameEngine {
 
     const myTurn =
       view.phase === 1 &&
-      view.activeActor.toLowerCase() === (this.wallet?.address.toLowerCase() ?? "");
+      view.activeActor.toLowerCase() === this.activeAddress();
     const waitingOpponent = view.mode === 1 && view.phase === 0;
     const nowSec = BigInt(Math.floor(Date.now() / 1000));
     const canTimeout =
@@ -653,7 +712,7 @@ export class SepoliaGameEngine {
     if (view.phase === 3) {
       phase = "FINISHED";
       winner =
-        view.winner.toLowerCase() === (this.wallet?.address.toLowerCase() ?? "")
+        view.winner.toLowerCase() === this.activeAddress()
           ? "PLAYER"
           : "ORACLE";
     } else if (view.phase === 2) {
@@ -754,13 +813,13 @@ export class SepoliaGameEngine {
   }
 
   private isParticipant(view: OnChainMatchView): boolean {
-    const addr = this.wallet?.address.toLowerCase();
+    const addr = this.activeAddress();
     if (!addr) return false;
     return view.player1.toLowerCase() === addr || view.player2.toLowerCase() === addr;
   }
 
   private isLocalPlayer1(view: OnChainMatchView): boolean {
-    const addr = this.wallet?.address.toLowerCase();
+    const addr = this.activeAddress();
     if (!addr) return true;
     return view.player1.toLowerCase() === addr;
   }

@@ -207,15 +207,15 @@ export class HudController {
         </div>
 
         <div class="relayer-box">
-          <div class="telemetry-label">Session Fate Relayer (1-Click/Turn UX)</div>
+          <div class="telemetry-label">1-Click Session Wallet (Zero Popups)</div>
           <div class="telemetry-val" style="font-size:0.66rem">${defaults.relayerAddress}</div>
           <div class="telemetry-val" id="relayer-bal">Balance: — ETH</div>
           <div class="relayer-actions">
             <button class="icon-btn ${defaults.relayerEnabled ? "active" : ""}" id="btn-relayer-toggle">
-              ${defaults.relayerEnabled ? "Auto-Settle: ON" : "Auto-Settle: OFF"}
+              ${defaults.relayerEnabled ? "Zero-Popup: ON" : "Zero-Popup: OFF"}
             </button>
-            <button class="icon-btn" id="btn-relayer-fund">Fund 0.005</button>
-            <button class="icon-btn" id="btn-relayer-sweep">Sweep</button>
+            <button class="icon-btn" id="btn-relayer-fund">Top Up 0.02</button>
+            <button class="icon-btn" id="btn-relayer-sweep">Sweep Back</button>
           </div>
         </div>
 
@@ -295,7 +295,7 @@ export class HudController {
 
             <button class="ritual-btn primary" id="btn-sepolia-solo">
               Play Solo on Sepolia
-              <small>1 Wallet • On-Chain Oracle Bot + @zama-fhe/sdk</small>
+              <small>1-Click Session Wallet • Zero Popups All Match</small>
             </button>
 
             <div class="pvp-row">
@@ -540,7 +540,7 @@ export class HudController {
 
   public setRelayerStatus(enabled: boolean, balanceEth: string): void {
     this.relayerToggleBtn.classList.toggle("active", enabled);
-    this.relayerToggleBtn.textContent = enabled ? "Auto-Settle: ON" : "Auto-Settle: OFF";
+    this.relayerToggleBtn.textContent = enabled ? "Zero-Popup: ON" : "Zero-Popup: OFF";
     this.relayerBalEl.textContent = `Balance: ${balanceEth} ETH`;
   }
 
