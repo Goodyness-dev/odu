@@ -306,6 +306,25 @@ hud = new HudController(
     onRefreshRelayer: () => {
       void refreshRelayerStatus();
     },
+    onResetWalletSession: async () => {
+      sepoliaEngine.stop();
+      // Revoke MetaMask site permission (EIP-2255) so the account picker shows fresh next time
+      try {
+        await window.ethereum?.request({
+          method: "wallet_revokePermissions",
+          params: [{ eth_accounts: {} }],
+        });
+      } catch {
+        // Older wallets that don't support wallet_revokePermissions still clear local state below
+      }
+      localStorage.removeItem(LS_CONTRACT);
+      localStorage.removeItem(LS_RPC);
+      localStorage.removeItem("odu_last_match_v2");
+      localStorage.removeItem("odus_session_wallet_pk_v2");
+      localStorage.removeItem("odus_session_wallet_enabled_v2");
+      sessionStorage.clear();
+      window.location.href = window.location.pathname;
+    },
     onReturnToTitle: () => {
       sepoliaEngine.stop();
       scene.setCameraPreset("TITLE_SANCTUARY");

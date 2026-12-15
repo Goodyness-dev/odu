@@ -21,6 +21,7 @@ export interface HudCallbacks {
   onFundRelayer: () => void;
   onSweepRelayer: () => void;
   onRefreshRelayer: () => void;
+  onResetWalletSession: () => void;
   onReturnToTitle: () => void;
 }
 
@@ -326,6 +327,10 @@ export class HudController {
             <button class="icon-btn" id="btn-enter-preview" style="justify-content:center; padding:10px;">
               Launch Offline 3D Preview (No Wallet)
             </button>
+
+            <button class="icon-btn" id="btn-reset-wallet" style="justify-content:center; padding:8px; font-size:0.68rem; opacity:0.82;">
+              Disconnect Wallet &amp; Fresh Slate
+            </button>
           </div>
           <div class="title-error" id="title-error"></div>
           <p class="card-disclaimer">This project is not audited, endorsed or operated by Zama. Use at your own risk.</p>
@@ -443,6 +448,10 @@ export class HudController {
     this.q("#btn-enter-preview").addEventListener("click", () => {
       this.setTitleError("");
       this.callbacks.onStartLocalPreview();
+    });
+    this.q("#btn-reset-wallet").addEventListener("click", () => {
+      this.setTitleError("");
+      this.callbacks.onResetWalletSession();
     });
     this.q("#btn-sepolia-solo").addEventListener("click", () => {
       this.setTitleError("");
