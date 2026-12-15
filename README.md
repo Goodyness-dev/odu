@@ -97,11 +97,14 @@ Zama FHEVM fixes both:
 * It runs inside the same `resolveReveal` transaction, so the player never signs a "bot turn".
 * v2: the bot is only dealt items it can actually spend (Blood Oath, Antidote).
 
-### Soft-lock protection (frontend)
-* If KMS stays unreachable after every retry, the HUD shows **Retry KMS Proof & Resolve**. The match waits safely on-chain in `AWAITING_REVEAL`.
+### Soft-lock protection & Zero-Popup UX (frontend)
+* **1-Click Session Wallet (Zero-Popup Gameplay):** Enabled by default via `FateRelayer`. Players approve a **single** MetaMask deposit (`0.025 SepoliaETH`) into an ephemeral local browser Session Wallet with an EIP-1193 provider shim (`eth_signTypedData_v4` for `@zama-fhe/sdk` EIP-712 permits), eliminating wallet popup spam on every turn. Includes 1-click **Sweep Back** to return unused testnet ETH and **Disconnect & Fresh Slate** (`wallet_revokePermissions`).
+* **Low-Latency Sepolia Tuning:** Uses `staticNetwork` RPC caching, `3 gwei` priority gas tips, and background EIP-712 permit pre-warming so Sepolia turns confirm faster.
+* **KMS Recovery:** If KMS stays unreachable after every retry, the HUD shows **Retry KMS Proof & Resolve**. The match waits safely on-chain in `AWAITING_REVEAL`.
 * **Resume Match #N** re-attaches after a refresh and re-runs any pending KMS settlement.
-* 1v1 duels can be shared as `/?match=ID` links. Opening one prefills **Accept Duel**, and a wallet that is already seated resumes instead of re-joining.
-* Low SepoliaETH balances trigger a friendly faucet link instead of a raw gas error.
+* **1-Click PvP Sharing:** 1v1 duels can be shared as `/?match=ID` links. Opening one prefills **Accept Duel**, and a wallet that is already seated resumes instead of re-joining.
+* **Faucet Guard:** Low SepoliaETH balances trigger a friendly faucet link instead of a raw gas error.
+* **3D Storm Altar & Suspense HUD:** Built with Three.js (`Auto / High / Medium / Low` quality tiers) featuring instanced diagonal storm rain, jagged lightning bolts, hammered-gold chalices with floating 4×4 Odù Ifá Encrypted Cipher Rings, a monumental Ife bronze mask & rotating halo, a high-suspense **Venom Risk % Odds Meter**, explicit **Turn Indicator**, and an always-visible **Live FHEVM Proof Ribbon**.
 
 ---
 
@@ -139,12 +142,13 @@ oracles-chalice/
 │   ├── deploy/01_deploy_oracles_chalice.ts
 │   └── test/OraclesChalice.test.ts
 ├── web/                        # Vite + TypeScript + Three.js + @zama-fhe/sdk@^3.9.2
-│   ├── public/textures/        # Carved Opon Ifa wood, Aso-Oke cloth, Benin mask, terracotta
+│   ├── public/assets/          # Storm Altar concept art & PBR albedos (basalt, gold, bronze, mask)
+│   ├── src/core/               # Global time scale (slow-motion) & Auto/High/Med/Low quality tiers
 │   ├── src/fhe/zamaClient.ts   # @zama-fhe/sdk publicDecryptValues & private decryptValues
-│   ├── src/chain/              # ethers v6 ContractClient, SepoliaGameEngine, FateRelayer
-│   ├── src/scene/              # Three.js sanctum, GLSL shaders, camera rig, particle system
-│   ├── src/audio/              # 100% procedural Web Audio API soundscape
-│   └── src/ui/                 # Editorial HUD + live FHE Telemetry Drawer
+│   ├── src/chain/              # ethers v6 ContractClient, SepoliaGameEngine, 1-click FateRelayer
+│   ├── src/scene/              # Three.js Storm Altar, rain, lightning, Odù cipher rings, camera rig
+│   ├── src/audio/              # 100% procedural Web Audio API storm, thunder & ritual soundscape
+│   └── src/ui/                 # High-suspense HUD, Odds Meter, Live Proof Ribbon & FHE Drawer
 └── docs/
     ├── VISUAL_DIRECTION.md
     ├── TECHNICAL_ARCHITECTURE.md
@@ -202,4 +206,4 @@ Open `http://127.0.0.1:5173/`. You can play live on **Sepolia** or launch **Offl
 * **Fix:** the Solo Oracle Bot is now only dealt Blood Oath / Antidote. In v1 its 4-slot bag could fill up with Oracle's Eyes and Daggers it never spends, which silently blocked useful drops later in the match.
 * **Optimization:** each step of `_reloadChamber` caches `FHE.eq(j, k)` once and reuses it in both swap loops, cutting 10 encrypted comparisons per reload (30 → 20).
 * **Tests:** 8 Hardhat FHEVM mock tests, including a new one that checks the Solo bot inventory across reloads.
-* **Frontend:** KMS auto-retry (2s/4s/6s), Retry KMS Proof recovery, Resume Match, `/?match=ID` duel links, low-balance faucet guard, and Blood Oath copy that matches the contract.
+* **Frontend:** 1-click Session Wallet (`FateRelayer`) with zero-popup turns & Sweep Back, Sàngó's Storm Altar 3D visuals (rain, lightning, Odù cipher rings, quality tiers), Live FHEVM Proof Ribbon, high-suspense Venom Risk % Odds Meter, explicit Turn Indicator, KMS auto-retry (2s/4s/6s), Retry KMS Proof recovery, Resume Match, `/?match=ID` duel links, Disconnect & Fresh Slate, low-balance faucet guard, and Blood Oath copy that matches the contract.
