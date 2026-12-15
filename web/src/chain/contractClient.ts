@@ -95,7 +95,9 @@ export class ContractClient {
   constructor(contractAddress: string, signer: ethers.Signer, rpcUrl: string) {
     this.address = ethers.getAddress(contractAddress);
     this.writeContract = new ethers.Contract(this.address, ORACLES_CHALICE_ABI, signer);
-    const readProvider = new ethers.JsonRpcProvider(rpcUrl);
+    const readProvider = new ethers.JsonRpcProvider(rpcUrl, SEPOLIA_CHAIN_ID, {
+      staticNetwork: ethers.Network.from(SEPOLIA_CHAIN_ID),
+    });
     this.readContract = new ethers.Contract(this.address, ORACLES_CHALICE_ABI, readProvider);
   }
 

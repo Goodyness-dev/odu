@@ -22,6 +22,19 @@ function getOrCreatePrivateKey(): string {
  * Leftover SepoliaETH can be swept back to the player's main wallet in 1 click.
  */
 export class FateRelayer {
+  private cachedRpcUrl = "";
+  private cachedProvider: ethers.JsonRpcProvider | null = null;
+
+  private getProvider(rpcUrl: string): ethers.JsonRpcProvider {
+    if (!this.cachedProvider || this.cachedRpcUrl !== rpcUrl) {
+      this.cachedRpcUrl = rpcUrl;
+      this.cachedProvider = new ethers.JsonRpcProvider(rpcUrl, SEPOLIA_CHAIN_ID, {
+        staticNetwork: ethers.Network.from(SEPOLIA_CHAIN_ID),
+      });
+    }
+    return this.cachedProvider;
+  }
+
   public getAddress(): string {
     return new ethers.Wallet(getOrCreatePrivateKey()).address;
   }
@@ -37,8 +50,7 @@ export class FateRelayer {
   }
 
   public getWallet(rpcUrl: string): ethers.Wallet {
-    const provider = new ethers.JsonRpcProvider(rpcUrl);
-    return new ethers.Wallet(getOrCreatePrivateKey(), provider);
+    return new ethers.Wallet(getOrCreatePrivateKey(), this.getProvider(rpcUrl));
   }
 
   /**
@@ -48,7 +60,7 @@ export class FateRelayer {
   public createEip1193Provider(rpcUrl: string): {
     request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
   } {
-    const provider = new ethers.JsonRpcProvider(rpcUrl);
+    const provider = this.getProvider(rpcUrl);
     const wallet = new ethers.Wallet(getOrCreatePrivateKey(), provider);
 
     return {
@@ -86,8 +98,7 @@ export class FateRelayer {
   }
 
   public async getBalanceWei(rpcUrl: string): Promise<bigint> {
-    const provider = new ethers.JsonRpcProvider(rpcUrl);
-    return provider.getBalance(this.getAddress());
+    return this.getProvider(rpcUrl).getBalance(this.getAddress());
   }
 
   public async getBalanceEth(rpcUrl: string): Promise<string> {
@@ -133,11 +144,18 @@ export class FateRelayer {
     decryptionProof: `0x${string}`,
     rpcUrl: string,
   ): Promise<string> {
-    const provider = new ethers.JsonRpcProvider(rpcUrl);
+    const provider = this.getProvider(rpcUrl);
     const wallet = new ethers.Wallet(getOrCreatePrivateKey(), provider);
     const contract = new ethers.Contract(contractAddress, ORACLES_CHALICE_ABI, wallet);
-    const tx = await contract.resolveReveal(matchId, clearIsVenom, decryptionProof);
-    await tx.wait();
+    const fee = await provider.getFeeData();
+    const minTip = ethers.parseUnits("3", "gwei");
+    const tip = fee.maxPriorityFeePerGas && fee.maxPriorityFeePerGas > minTip ? fee.maxPriorityFeePerGas : minTip;
+    const maxFee = fee.maxFeePerGas ? fee.maxFeePerGas + tip : ethers.parseUnits("35", "gwei");
+    const tx = await contract.resolveReveal(matchId, clearIsVenom, decryptionProof, {
+      maxPriorityFeePerGas: tip,
+      maxFeePerGas: maxFee,
+    });
+    await tx.wait(1);
     return tx.hash as string;
   }
 }

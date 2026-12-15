@@ -79,6 +79,18 @@ export class ZamaClient {
     };
   }
 
+  /** Pre-warms the EIP-712 permit in the background (zero popups in Session Wallet mode). */
+  public async warmPermit(contractAddress: `0x${string}`): Promise<void> {
+    try {
+      const hasPermit = await this.sdk.permits.hasPermit([contractAddress]);
+      if (!hasPermit) {
+        await this.sdk.permits.grantPermit([contractAddress]);
+      }
+    } catch {
+      // Non-fatal: privatePeekBool will retry if needed
+    }
+  }
+
   public async privatePeekBool(
     handle: `0x${string}`,
     contractAddress: `0x${string}`,

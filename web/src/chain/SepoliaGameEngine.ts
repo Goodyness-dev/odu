@@ -196,6 +196,8 @@ export class SepoliaGameEngine {
       const sessionProvider = this.relayer.createEip1193Provider(this.rpcUrl);
       this.contract = new ContractClient(contractAddress, sessionSigner, this.rpcUrl);
       this.zama = new ZamaClient(sessionProvider, this.rpcUrl);
+      // Pre-warm EIP-712 permit in background so Oracle's Eye decrypts instantly!
+      void this.zama.warmPermit(this.contract.address as `0x${string}`);
       this.state.contractAddress = this.contract.address;
       this.state.walletAddress = sessionAddr;
       this.pushLog(
@@ -526,13 +528,14 @@ export class SepoliaGameEngine {
   private async handlePendingReveal(): Promise<void> {
     if (!this.contract || !this.zama || this.matchId === null) return;
 
-    const view = await this.contract.getMatchPublicState(this.matchId);
+    const [view, handle] = await Promise.all([
+      this.contract.getMatchPublicState(this.matchId),
+      this.contract.getActiveChaliceHandle(this.matchId),
+    ]);
     if (view.phase !== 2) {
       await this.syncFromChain(false);
       return;
     }
-
-    const handle = await this.contract.getActiveChaliceHandle(this.matchId);
     const isOracleActor = view.mode === 0 && view.pendingActor === ethers.ZeroAddress;
     const actor: "PLAYER" | "ORACLE" = isOracleActor
       ? "ORACLE"
@@ -587,26 +590,23 @@ export class SepoliaGameEngine {
       decryptionProof,
     };
 
-    // Check if Session Fate Relayer can auto-submit resolveReveal without MetaMask popup
+    // Auto-submit resolveReveal immediately via Session Wallet (no extra balance RPC round-trip!)
     if (this.relayer.isEnabled()) {
       try {
-        const balStr = await this.relayer.getBalanceEth(this.rpcUrl);
-        if (parseFloat(balStr) >= 0.0005) {
-          this.state.whisper = "KMS proof verified — Fate Relayer settling on Sepolia...";
-          this.emit();
-          const txHash = await this.relayer.submitResolveReveal(
-            this.contract.address,
-            this.matchId,
-            clearIsVenom,
-            decryptionProof,
-            this.rpcUrl,
-          );
-          this.state.lastTxHash = txHash;
-          await this.finalizeRevealVisuals(payload);
-          return;
-        }
+        this.state.whisper = "KMS proof verified — settling on Sepolia...";
+        this.emit();
+        const txHash = await this.relayer.submitResolveReveal(
+          this.contract.address,
+          this.matchId,
+          clearIsVenom,
+          decryptionProof,
+          this.rpcUrl,
+        );
+        this.state.lastTxHash = txHash;
+        await this.finalizeRevealVisuals(payload);
+        return;
       } catch (relayerErr) {
-        this.pushLog(`Fate Relayer fallback to wallet: ${(relayerErr as Error).message}`);
+        this.pushLog(`Session auto-settle fallback: ${(relayerErr as Error).message}`);
       }
     }
 
@@ -661,11 +661,11 @@ export class SepoliaGameEngine {
     );
     this.emit();
 
-    await sleep(1650);
+    await sleep(950);
 
     if (view.reloadCount > prevReload && view.phase !== 3) {
       this.effects.onChamberLoad(view.initialVenom, 6 - view.initialVenom);
-      await sleep(1800);
+      await sleep(1050);
     }
 
     await this.syncFromChain(false);
@@ -674,9 +674,9 @@ export class SepoliaGameEngine {
     if (view.mode === 0 && view.phase === 2 && view.pendingActor === ethers.ZeroAddress) {
       this.state.phase = "ORACLE_TURN";
       this.state.whisperTone = "default";
-      this.state.whisper = "The Oracle reaches for a chalice...";
+      this.state.whisper = "ORACLE'S TURN: The Oracle reaches for a chalice...";
       this.emit();
-      await sleep(950);
+      await sleep(350);
       await this.handlePendingReveal();
     }
   }
